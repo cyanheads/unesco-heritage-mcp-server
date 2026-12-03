@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.3.2](changelog/0.3.x/0.3.2.md) — 2026-12-03
+
+Intangible heritage search loads the UNESCO export again and can reproduce exact primary-concept facet counts.
+
 ## [0.3.1](changelog/0.3.x/0.3.1.md) — 2026-11-23
 
 The server loads whc001, mab001, and eg0001 again after the Data Hub switched its text booleans to lowercase, search tools serve limit and max_components as requested up to 10,000, and unesco_search_biosphere_reserves filters by periodic review.
