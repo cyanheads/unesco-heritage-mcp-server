@@ -174,7 +174,7 @@ describe('unesco_list_reference — every dataset loaded', () => {
       | (x) | natural | The most important natural habitats for in-situ conservation of biological diversity, including those holding threatened species of outstanding universal value. | 1 | 0 |
 
 
-      Source: UNESCO — World Heritage List (whc001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+      Source: UNESCO — World Heritage List (whc001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/"
     `);
   });
 
@@ -319,10 +319,10 @@ describe('unesco_list_reference — every dataset loaded', () => {
       | No ISO code | — | Synthetic Party Name | Synthetic Party Name | 1 | 0 | 0 | 0 |
 
 
-      Source: UNESCO — World Heritage List (whc001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-      Source: UNESCO — Intangible Heritage List (ich001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-      Source: UNESCO — Man and the Biosphere Programme (mab001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-      Source: UNESCO — UNESCO Global Geoparks (eg0001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+      Source: UNESCO — World Heritage List (whc001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/
+      Source: UNESCO — Intangible Heritage List (ich001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/
+      Source: UNESCO — Man and the Biosphere Programme (mab001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/
+      Source: UNESCO — UNESCO Global Geoparks (eg0001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/"
     `);
   });
 
@@ -393,8 +393,8 @@ describe('unesco_list_reference — every dataset loaded', () => {
       | Latin America and the Caribbean | LAC | 1 | 1 |
 
 
-      Source: UNESCO — World Heritage List (whc001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-      Source: UNESCO — Man and the Biosphere Programme (mab001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+      Source: UNESCO — World Heritage List (whc001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/
+      Source: UNESCO — Man and the Biosphere Programme (mab001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/"
     `);
   });
 
@@ -441,7 +441,7 @@ describe('unesco_list_reference — every dataset loaded', () => {
       | Register of Good Safeguarding Practices | Art18 | 1 |
 
 
-      Source: UNESCO — Intangible Heritage List (ich001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+      Source: UNESCO — Intangible Heritage List (ich001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/"
     `);
   });
 
@@ -486,6 +486,8 @@ describe('unesco_list_reference — every dataset loaded', () => {
             "reserve_count": 0,
           },
           {
+            "filter_value": "none",
+            "meaning": "Regional network not recorded",
             "name": "No regional network",
             "reserve_count": 1,
           },
@@ -516,8 +518,10 @@ describe('unesco_list_reference — every dataset loaded', () => {
       | Southeast Asian Biosphere Reserve Network (SeaBRnet) | SeaBRnet | 0 |
       | No regional network | — | 1 |
 
+      **No regional network:** Regional network not recorded. Pass \`regional_network: "none"\` to unesco_search_biosphere_reserves to select these reserves.
 
-      Source: UNESCO — Man and the Biosphere Programme (mab001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+
+      Source: UNESCO — Man and the Biosphere Programme (mab001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/"
     `);
   });
 
@@ -649,10 +653,10 @@ describe('unesco_list_reference — every dataset loaded', () => {
       - Images are omitted, because the dataset records no image credit.
 
 
-      Source: UNESCO — World Heritage List (whc001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-      Source: UNESCO — Intangible Heritage List (ich001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-      Source: UNESCO — Man and the Biosphere Programme (mab001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-      Source: UNESCO — UNESCO Global Geoparks (eg0001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+      Source: UNESCO — World Heritage List (whc001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/
+      Source: UNESCO — Intangible Heritage List (ich001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/
+      Source: UNESCO — Man and the Biosphere Programme (mab001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/
+      Source: UNESCO — UNESCO Global Geoparks (eg0001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/"
     `);
   });
 });
@@ -932,13 +936,30 @@ describe('unesco_list_reference — regions, lists, networks, datasets', () => {
       reserve_count: 3,
     });
     const none = out.biosphere_networks?.at(-1);
-    expect(none).toEqual({ name: 'No regional network', reserve_count: 1 });
+    expect(none).toMatchObject({ name: 'No regional network', reserve_count: 1 });
     expect(none).not.toHaveProperty('acronym');
     const others = out.biosphere_networks?.filter(
       (n) => n.acronym !== 'EuroMAB' && n.acronym !== undefined,
     );
     expect(others?.every((n) => n.reserve_count === 0)).toBe(true);
     expect(out.sources.map((s) => s.dataset)).toEqual(['mab001']);
+  });
+
+  it('keeps the legacy network lookup and explains how to select its reserves', async () => {
+    const { out, text } = await list({
+      topic: 'biosphere_networks',
+      filter: 'No regional network',
+    });
+    expect(out.biosphere_networks).toEqual([
+      {
+        name: 'No regional network',
+        reserve_count: 1,
+        meaning: 'Regional network not recorded',
+        filter_value: 'none',
+      },
+    ]);
+    expect(text).toContain('Regional network not recorded');
+    expect(text).toContain('`regional_network: "none"`');
   });
 
   it('reports each dataset with its record count, license, date, attribution, and notes', async () => {
@@ -1601,12 +1622,13 @@ describe('unesco_list_reference — partial answers while datasets cannot load',
         ),
       );
       const search = tool as unknown as typeof searchSitesTool;
-      const rejected = errorOf(await runToolContract(search, { country: 'France' }));
+      const country = 'Franc';
+      const rejected = errorOf(await runToolContract(search, { country }));
       expect(rejected.data?.reason).toBe('unknown_country');
       expect(rejected.data?.recovery?.hint).toContain(
         'unesco_list_reference with topic countries and filter set to the country name',
       );
-      const { out } = await list({ topic: 'countries', filter: 'France' });
+      const { out } = await list({ topic: 'countries', filter: country });
       expect(out.countries).toEqual([
         expect.objectContaining({ code: 'FR', [column]: expect.any(Number) }),
       ]);
@@ -1913,10 +1935,12 @@ describe('unesco_list_reference — format() parity and text safety', () => {
   it('closes with one source line per attributed dataset', async () => {
     const { text } = await list({ topic: 'countries' });
     for (const dataset of ['whc001', 'ich001', 'mab001', 'eg0001']) {
-      expect(text).toContain(`(${dataset}), data as of ${DATA_AS_OF}, CC BY-SA 4.0`);
+      expect(text).toContain(
+        `(${dataset}), UNESCO Data Hub, CC BY-SA 4.0 · data as of ${DATA_AS_OF}`,
+      );
     }
     expect(text).toContain(
-      `Source: UNESCO — UNESCO Global Geoparks (eg0001), data as of ${DATA_AS_OF}, CC BY-SA 4.0`,
+      `Source: UNESCO — UNESCO Global Geoparks (eg0001), UNESCO Data Hub, CC BY-SA 4.0 · data as of ${DATA_AS_OF}`,
     );
   });
 

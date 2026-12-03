@@ -63,6 +63,7 @@ export const WHC_FIELDS = [
   'components_count',
   'components_list',
   'main_image_url',
+  'main_image_caption_en',
   'main_image_copyright',
   'main_image_author',
 ] as const;
@@ -153,6 +154,7 @@ export const OPTIONAL_FIELDS = {
     'short_description_ar',
     'short_description_zh',
     'main_image_url',
+    'main_image_caption_en',
     'main_image_copyright',
     'main_image_author',
   ],
@@ -255,6 +257,7 @@ export const WhcRowSchema = z
     components_count: z.number().int().nonnegative(),
     components_list: ComponentsText.nullable(),
     main_image_url: UrlText.nullable(),
+    main_image_caption_en: FreeText.nullable(),
     main_image_copyright: ShortText.nullable(),
     main_image_author: ShortText.nullable(),
   })
@@ -288,6 +291,39 @@ export type IchRow = WithOptional<
   z.infer<typeof IchRowSchema>,
   (typeof OPTIONAL_FIELDS.ich001)[number]
 >;
+
+/**
+ * The newer ich001 export JSON-encodes the strings inside three list fields.
+ * A quoted country code distinguishes that encoding from a literal quoted
+ * concept in an older row. The strict row schema still validates every value.
+ */
+export function decodeIchLists(raw: unknown): unknown {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('countries' in raw) ||
+    !Array.isArray(raw.countries) ||
+    !raw.countries.some((code: unknown) => typeof code === 'string' && /^"[A-Z]{2}"$/.test(code))
+  )
+    return raw;
+
+  const row: Record<string, unknown> = { ...raw };
+  for (const field of ['countries', 'concepts_primary_names', 'concepts_secondary_names']) {
+    const members = row[field];
+    if (!Array.isArray(members)) continue;
+    row[field] = members.map((member: unknown) => {
+      if (typeof member !== 'string' || !member.startsWith('"') || !member.endsWith('"'))
+        return member;
+      try {
+        return JSON.parse(member) as unknown;
+      } catch {
+        // A literal quote in a plain member is data; the country schema still rejects a malformed code.
+        return member;
+      }
+    });
+  }
+  return row;
+}
 
 export const MabRowSchema = z
   .object({
@@ -690,6 +726,7 @@ export function toHeritageSite(row: WhcRow): { site: HeritageSite; componentPart
     ...optionalText('zh', whcProse(row.short_description_zh)),
   };
   const imageUrl = creditsSelected(row) ? httpUrl(row.main_image_url) : undefined;
+  const caption = cleanOptional(row.main_image_caption_en);
   const copyright = cleanOptional(row.main_image_copyright);
   const author = cleanOptional(row.main_image_author);
   const site: HeritageSite = {
@@ -719,6 +756,7 @@ export function toHeritageSite(row: WhcRow): { site: HeritageSite; componentPart
       ? {
           image: {
             url: imageUrl,
+            ...(caption ? { caption } : {}),
             ...(copyright ? { copyright } : {}),
             ...(author ? { author } : {}),
           },

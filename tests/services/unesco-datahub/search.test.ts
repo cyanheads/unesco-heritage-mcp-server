@@ -338,18 +338,17 @@ describe('cursor round trip', () => {
   });
 
   /**
-   * The decoder rejects the first five; `readCursor` itself rejects the rest.
-   * Every one leaves `recovery` unset, so the calling tool's declared
+   * Every decoder rejection leaves `recovery` unset, so the calling tool's declared
    * `invalid_cursor` recovery is what reaches the wire.
    */
   it.each([
     ['text that is not base64url JSON', 'not-a-cursor'],
     ['truncated base64url', encodeCursor({ offset: 20, limit: 20 }).slice(0, 5)],
     ['JSON with no offset', Buffer.from('{"foo":1}').toString('base64url')],
-    ['a negative offset', encodeCursor({ offset: -20, limit: 20 })],
-    ['a zero limit', encodeCursor({ offset: 0, limit: 0 })],
-    ['a fractional offset', encodeCursor({ offset: 1.5, limit: 20, fp: 'abc', asOf: 'x' })],
-    ['a fractional limit', encodeCursor({ offset: 20, limit: 2.5, fp: 'abc', asOf: 'x' })],
+    ['a negative offset', Buffer.from('{"offset":-20,"limit":20}').toString('base64url')],
+    ['a zero limit', Buffer.from('{"offset":0,"limit":0}').toString('base64url')],
+    ['a fractional offset', Buffer.from('{"offset":1.5,"limit":20}').toString('base64url')],
+    ['a fractional limit', Buffer.from('{"offset":20,"limit":2.5}').toString('base64url')],
     ['an infinite offset', Buffer.from('{"offset":1e999,"limit":20}').toString('base64url')],
   ])(
     'rejects a cursor carrying %s as invalid_cursor with no recovery of its own',

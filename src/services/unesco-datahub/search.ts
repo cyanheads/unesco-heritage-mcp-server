@@ -232,12 +232,9 @@ export function makeCursor(state: SearchCursor & { limit: number }): string {
 /**
  * Decodes a search cursor. Every rejection throws `InvalidParams` carrying
  * `reason: 'invalid_cursor'` and no `recovery`, so the calling tool's declared
- * `invalid_cursor` recovery reaches the wire: a cursor the framework's decoder
- * refuses (its own hint names a `nextCursor` field these tools don't return),
- * and one whose `offset` or `limit` is not a safe integer, since the decoder
- * rejects negative values but lets fractions and infinities through. A
- * well-formed cursor missing the fingerprint fields decodes with empty strings,
- * which never match.
+ * `invalid_cursor` recovery reaches the wire. The framework decoder validates
+ * the offset and limit. A well-formed cursor missing the fingerprint fields
+ * decodes with empty strings, which never match.
  */
 export function readCursor(cursor: string, context: RequestContext): SearchCursor {
   let state: ReturnType<typeof decodeCursor>;
@@ -248,12 +245,6 @@ export function readCursor(cursor: string, context: RequestContext): SearchCurso
       'Invalid pagination cursor: it could not be decoded as a search cursor.',
       { reason: 'invalid_cursor' },
       { cause },
-    );
-  }
-  if (!Number.isSafeInteger(state.offset) || !Number.isSafeInteger(state.limit)) {
-    throw invalidParams(
-      'Invalid pagination cursor: its offset must be a non-negative whole number and its limit a positive one.',
-      { reason: 'invalid_cursor' },
     );
   }
   return {

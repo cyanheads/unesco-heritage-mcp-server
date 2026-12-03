@@ -57,7 +57,7 @@ type SearchOutput = z.infer<typeof searchSitesTool.output> & {
   };
   notice?: string;
   shown: number;
-  sources: { dataset: string; license: string }[];
+  sources: { attribution: string; dataset: string; license: string }[];
   totalCount: number;
   truncated: boolean;
 };
@@ -246,7 +246,7 @@ describe('unesco_search_sites — declared errors', () => {
     useHub();
   });
 
-  it.each(['ZZ', 'France'])('unknown_country for %s', async (country) => {
+  it.each(['ZZ', 'Atlantis'])('unknown_country for %s', async (country) => {
     const result = await runToolContract(searchSitesTool, { country });
     const error = errorOf(result);
     expect(error.code).toBe(JsonRpcErrorCode.ValidationError);
@@ -331,7 +331,9 @@ describe('unesco_search_sites — declared errors', () => {
 
   it('invalid_cursor, with the declared recovery, for a cursor whose offset is not a whole number', async () => {
     const { fp, asOf } = await cursorFor({});
-    const cursor = encodeCursor({ offset: 1.5, limit: 20, fp, asOf });
+    const cursor = Buffer.from(JSON.stringify({ offset: 1.5, limit: 20, fp, asOf })).toString(
+      'base64url',
+    );
     const error = errorOf(await runToolContract(searchSitesTool, { cursor }));
     expect(error.code).toBe(JsonRpcErrorCode.InvalidParams);
     expect(error.data?.reason).toBe('invalid_cursor');
@@ -1176,6 +1178,13 @@ describe('unesco_search_sites — component name tier', () => {
     ]);
   });
 
+  it('matches a property when separate components supply different query words', async () => {
+    const { out } = await search({ query: 'Orsk Tarvel' });
+    expect(ids(out)).toEqual(['802']);
+    expect(out.sites[0]?.matched_in).toBe('component');
+    expect(refs(out.sites[0])).toEqual(['802-017', '802-018']);
+  });
+
   it('ranks a component match above sites that hold the words only in a statement', async () => {
     const { out } = await search({ query: 'unity chapel' });
     expect(out.sites.map((s) => [s.id_no, s.matched_in, refs(s)])).toEqual([
@@ -1665,7 +1674,8 @@ describe('unesco_search_sites — format() parity and text safety', () => {
     expect(text).toContain('- country: DE (Germany)');
     expect(text).toContain('- sort: name');
     expect(text).toContain('- limit: 50');
-    expect(text).toContain('Source: UNESCO — World Heritage List (whc001)');
+    expect(text).toContain(out.sources[0]?.attribution);
+    expect(text).toContain('- Category: Cultural 2 · Natural 1 · Mixed 0');
     expect(text).toContain('Top countries: Germany (DE) 3 · Poland (PL) 1');
   });
 
@@ -1697,7 +1707,7 @@ describe('unesco_search_sites — format() parity and text safety', () => {
     const { out, text } = await search();
     expect(out.sites[0]?.criteria).toEqual([]);
     expect(text).toContain('Criteria: none recorded');
-    expect(text).toContain('Criteria: none');
+    expect(text).toContain('- Criteria: i 0 · ii 0 · iii 0 · iv 0 · v 0 · vi (inferred) 0');
   });
 
   it('marks an inferred criterion in the site line', async () => {
@@ -2364,12 +2374,14 @@ describe('unesco_search_sites — upstream failures and lifecycle', () => {
 describe('unesco_search_sites — empty dataset', () => {
   it('returns zero results with no notice and zeroed facets', async () => {
     useHub({ rows: { whc001: [] } });
-    const { out } = await search();
+    const { out, text } = await search();
     expect(out.sites).toEqual([]);
     expect(out).toMatchObject({ totalCount: 0, shown: 0, truncated: false });
     expect(out.notice).toBeUndefined();
     expect(out.facets.top_countries).toEqual([]);
     expect(out.facets.category).toEqual({ Cultural: 0, Natural: 0, Mixed: 0 });
+    expect(text).toContain('- Category: Cultural 0 · Natural 0 · Mixed 0');
+    expect(text).toContain('- Top countries: none');
   });
 
   it('rejects a country with no record as unknown only when it is not an assigned code', async () => {

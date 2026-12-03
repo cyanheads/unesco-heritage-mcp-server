@@ -1,12 +1,14 @@
 /**
  * @fileoverview ISO 3166-1 alpha-2 ↔ alpha-3 table (the 249 officially assigned
  * codes), the `country` input normalizer, the alpha-2 validity check, English
- * display names, and the alternate names the reference filter matches. The
+ * display names, and the alternate names used by country filters. The
  * bundled table is the only source of code validity;
  * `Intl.DisplayNames` supplies names but cannot validate, since it names
  * unassigned codes too.
  * @module services/unesco-datahub/iso3166
  */
+
+import { foldText } from './search.js';
 
 /** Officially assigned ISO 3166-1 codes as `[alpha2, alpha3]` pairs. */
 export const ISO_3166_PAIRS: readonly (readonly [string, string])[] = [
@@ -269,8 +271,8 @@ const displayNames = new Intl.DisplayNames(['en'], { type: 'region' });
 /**
  * Schema preprocess for `country` inputs. Trims; uppercases a two- or
  * three-letter ASCII value; maps `UK` to `GB`; maps an assigned alpha-3 code to
- * its alpha-2 code. Anything else passes through (trimmed) for the handler's
- * validity check to reject with its recovery hint.
+ * its alpha-2 code. Anything else passes through (trimmed) for name lookup
+ * and the handler's validity check.
  */
 export function normalizeCountry(value: unknown): unknown {
   if (typeof value !== 'string') return value;
@@ -298,8 +300,7 @@ export function countryDisplayName(code: string): string {
 
 /**
  * Former and everyday English names that neither the display name nor UNESCO's
- * spelling carries, by alpha-2 code. Only the reference `filter` reads them;
- * country inputs take codes alone.
+ * spelling carries, by alpha-2 code.
  */
 const COUNTRY_ALIASES: Readonly<Record<string, readonly string[]>> = {
   CD: ['DR Congo', 'DRC'],
@@ -316,4 +317,18 @@ const COUNTRY_ALIASES: Readonly<Record<string, readonly string[]>> = {
 /** Alternate English names for an alpha-2 code; empty when none are bundled. */
 export function countryAliases(code: string | undefined): readonly string[] {
   return (code && COUNTRY_ALIASES[code]) || [];
+}
+
+const countryCodesByName = new Map<string, string | null>();
+for (const [code] of ISO_3166_PAIRS) {
+  for (const name of [countryDisplayName(code), ...countryAliases(code)]) {
+    const key = foldText(name);
+    const previous = countryCodesByName.get(key);
+    countryCodesByName.set(key, previous === undefined || previous === code ? code : null);
+  }
+}
+
+/** Finds an unambiguous, exact folded English display name or alias. */
+export function resolveCountryName(name: string): string | undefined {
+  return countryCodesByName.get(foldText(name)) ?? undefined;
 }

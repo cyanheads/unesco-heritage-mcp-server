@@ -10,6 +10,7 @@
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { loadCountryFilter } from '@/mcp-server/shared/country-filter.js';
 import {
   combinedFiltersFragment,
   composePageNotice,
@@ -33,7 +34,7 @@ import {
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
 import { inline, quote } from '@/mcp-server/shared/markdown.js';
-import { countryDisplayName, isAssignedAlpha2 } from '@/services/unesco-datahub/iso3166.js';
+import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
   applyFilters,
   bestSingleRemoval,
@@ -58,6 +59,7 @@ import {
 import {
   BIOSPHERE_NETWORK_NAMES,
   BIOSPHERE_NETWORKS,
+  NO_RECORDED_NETWORK,
   REGIONS,
 } from '@/services/unesco-datahub/vocabulary.js';
 
@@ -72,9 +74,7 @@ const SORTS = [
 
 const MATCH_TIERS = ['name', 'introduction', 'characteristics'] as const;
 
-/** The `regional_network` facet key for reserves outside every network. */
-const NO_NETWORK = 'none';
-
+const NETWORK_FILTERS = [...BIOSPHERE_NETWORK_NAMES, NO_RECORDED_NETWORK] as const;
 const NETWORK_ALIASES = Object.fromEntries(BIOSPHERE_NETWORKS.map((n) => [n.acronym, n.name]));
 
 const ReserveRow = z
@@ -91,7 +91,7 @@ const ReserveRow = z
     regional_network: z
       .enum(BIOSPHERE_NETWORK_NAMES)
       .optional()
-      .describe('MAB regional network, when the reserve belongs to one.'),
+      .describe('MAB regional network, when UNESCO records one.'),
     designation_year: z.number().describe('Year of designation.'),
     last_periodic_review_year: z
       .number()
@@ -142,7 +142,7 @@ const FacetsSchema = z
     regional_network: z
       .record(z.string(), z.number())
       .describe(
-        `Matching reserves per MAB regional network; "${NO_NETWORK}" counts those in none.`,
+        `Matching reserves per MAB regional network; "${NO_RECORDED_NETWORK}" counts those without a recorded network.`,
       ),
     transboundary: z
       .object({
@@ -183,9 +183,11 @@ const AppliedFiltersSchema = z
       .describe('Resolved country.'),
     region: z.enum(REGIONS).optional().describe('Region filter.'),
     regional_network: z
-      .enum(BIOSPHERE_NETWORK_NAMES)
+      .enum(NETWORK_FILTERS)
       .optional()
-      .describe('MAB regional network filter.'),
+      .describe(
+        `MAB regional network filter, or "${NO_RECORDED_NETWORK}" for an unrecorded network.`,
+      ),
     transboundary: z.boolean().optional().describe('Transboundary filter.'),
     sids: z.boolean().optional().describe('Small Island Developing State filter.'),
     designated_from: z.number().optional().describe('Earliest designation year.'),
@@ -211,23 +213,23 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserves', {
   title: 'Search biosphere reserves',
   description:
-    "Search the World Network of Biosphere Reserves (UNESCO Man and the Biosphere Programme) by keyword, country, region, MAB regional network, designation year range, periodic review (a year range for the latest review, or whether any review is recorded), transboundary or Small Island Developing States status, or distance from a point. Every keyword must appear at the start of a word in the reserve's name, introduction, or ecological or socio-economic description; there is no biome or ecosystem field, so an ecosystem search is a keyword search such as mangrove or alpine. A country is an ISO 3166-1 alpha-2 or alpha-3 code. A transboundary reserve appears once per participating country, each with its own mab_id. Each row carries its latest periodic review year when one is recorded. Results page with next_cursor and carry facet counts over the whole match.",
+    "Search the World Network of Biosphere Reserves (UNESCO Man and the Biosphere Programme) by keyword, country, region, MAB regional network, designation year range, periodic review (a year range for the latest review, or whether any review is recorded), transboundary or Small Island Developing States status, or distance from a point. Every keyword must appear at the start of a word in the reserve's name, introduction, or ecological or socio-economic description; there is no biome or ecosystem field, so an ecosystem search is a keyword search such as mangrove or alpine. A country is a code or exact English name. A transboundary reserve appears once per participating country, each with its own mab_id. Each row carries its latest periodic review year when one is recorded. Results page with next_cursor and carry facet counts over the whole match.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     query: queryInput(
       `Keywords; every word must match the start of a word in the reserve's name, introduction, or ecological or socio-economic description. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching. For an ecosystem, use a habitat word such as mangrove, wetland, or alpine.`,
     ),
     country: countryInput(
-      "ISO 3166-1 alpha-2 or alpha-3 code, any case (FR, FRA). Matches the reserve's country; a transboundary reserve has one row per participating country. For a country name, look up its code with unesco_list_reference (topic countries).",
+      "ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches the reserve's country; a transboundary reserve has one row per participating country. For partial or unresolved names, use unesco_list_reference (topic countries).",
     ),
     region: regionInput(
       "UNESCO region: Africa, Arab States, Asia and the Pacific, Europe and North America, or Latin America and the Caribbean (codes AFR, ARB, APA, EUR, LAC accepted). Matches any of a reserve's regions.",
     ),
     regional_network: blankAsUnset(
-      z.enum(BIOSPHERE_NETWORK_NAMES).optional(),
-      foldToEnum(BIOSPHERE_NETWORK_NAMES, NETWORK_ALIASES),
+      z.enum(NETWORK_FILTERS).optional(),
+      foldToEnum(NETWORK_FILTERS, NETWORK_ALIASES),
     ).describe(
-      `MAB regional network, by full name or acronym (${BIOSPHERE_NETWORKS.map((n) => n.acronym).join(', ')}), any case. A few reserves belong to no network.`,
+      `MAB regional network, by full name or acronym (${BIOSPHERE_NETWORKS.map((n) => n.acronym).join(', ')}), any case. Use "${NO_RECORDED_NETWORK}" for reserves without a recorded network.`,
     ),
     transboundary: booleanInput(
       'true: only transboundary reserves (one row per participating country). false: only single-country reserves.',
@@ -279,7 +281,7 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
     {
       reason: 'unknown_country',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'country is not a recognized ISO 3166-1 alpha-2 or alpha-3 code, such as a country name or an unassigned code',
+      when: 'country is neither a recognized code nor an unambiguous exact English name or alias',
       severity: 'notice',
       recovery:
         'Call unesco_list_reference with topic countries and filter set to the country name to find its ISO code, then call unesco_search_biosphere_reserves again with that code.',
@@ -374,20 +376,22 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
       );
     }
 
-    const biosphere = await getUnescoDataHubService().getBiosphere(ctx);
-    const { records, folded } = biosphere;
-
-    let country: { code: string; name: string } | undefined;
-    if (input.country) {
-      if (!isAssignedAlpha2(input.country) && !biosphere.codes.has(input.country)) {
+    const {
+      snapshot: biosphere,
+      country,
+      countryNotice,
+    } = await loadCountryFilter(
+      input.country,
+      () => getUnescoDataHubService().getBiosphere(ctx),
+      (value) => {
         throw ctx.fail(
           'unknown_country',
-          `"${inline(input.country)}" is not an ISO 3166-1 alpha-2 or alpha-3 country code.`,
-          { country: input.country },
+          `"${inline(value)}" does not resolve to a country code or exact English country name.`,
+          { country: value },
         );
-      }
-      country = { code: input.country, name: countryDisplayName(input.country) };
-    }
+      },
+    );
+    const { records, folded } = biosphere;
 
     const limit = input.limit;
     const applied: AppliedFilters = {
@@ -439,10 +443,11 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
     }
     const region = input.region;
     if (region) filters.push({ name: 'region', test: (r) => r.regions.includes(region) });
-    if (input.regional_network) {
+    const network = input.regional_network;
+    if (network) {
       filters.push({
         name: 'regional_network',
-        test: (r) => r.regional_network === input.regional_network,
+        test: (r) => (r.regional_network ?? NO_RECORDED_NETWORK) === network,
       });
     }
     if (input.transboundary !== undefined) {
@@ -508,7 +513,7 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
     });
     ctx.enrich({ truncated: false, shown: page.length, cap: limit });
 
-    const fragments: string[] = [];
+    const fragments = countryNotice ? [countryNotice] : [];
     if (total === 0) {
       if (filters.length >= 2) {
         fragments.push(
@@ -570,7 +575,7 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
       const facts = [
         `${inline(r.country)} (${r.country_code})`,
         r.regions.join(', '),
-        r.regional_network ?? 'No regional network',
+        r.regional_network ?? 'Regional network not recorded',
         `Designated ${r.designation_year}`,
         r.last_periodic_review_year !== undefined
           ? `Last periodic review ${r.last_periodic_review_year}`
@@ -663,8 +668,8 @@ function reserveFacets(reserves: readonly BiosphereReserve[]): Facets {
       reserves.flatMap((r) => r.regions),
     ),
     regional_network: countInto(
-      [...BIOSPHERE_NETWORK_NAMES, NO_NETWORK],
-      reserves.map((r) => r.regional_network ?? NO_NETWORK),
+      NETWORK_FILTERS,
+      reserves.map((r) => r.regional_network ?? NO_RECORDED_NETWORK),
     ),
     transboundary: countBoolean(reserves.map((r) => r.transboundary)),
     sids: countBoolean(reserves.map((r) => r.sids)),

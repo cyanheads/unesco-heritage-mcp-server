@@ -1,6 +1,6 @@
 # unesco-heritage-mcp-server - Directory Structure
 
-Generated on: 2026-11-04 10:15:43
+Generated on: 2026-12-03 11:25:43
 
 ```text
 unesco-heritage-mcp-server/
@@ -151,6 +151,7 @@ unesco-heritage-mcp-server/
 │   │   │       ├── intangible-heritage-element.resource.ts
 │   │   │       └── site.resource.ts
 │   │   ├── shared/
+│   │   │   ├── country-filter.ts
 │   │   │   ├── enrichment.ts
 │   │   │   ├── inputs.ts
 │   │   │   └── markdown.ts
@@ -213,11 +214,13 @@ unesco-heritage-mcp-server/
 │   │   └── ugg-id-input.test.ts
 │   ├── smoke/
 │   ├── tools/
+│   │   ├── document-recovery.test.ts
 │   │   ├── error-severity.test.ts
 │   │   ├── get-biosphere-reserve.tool.test.ts
 │   │   ├── get-geopark.tool.test.ts
 │   │   ├── get-intangible-heritage-element.tool.test.ts
 │   │   ├── get-site.tool.test.ts
+│   │   ├── input-contracts.test.ts
 │   │   ├── list-reference.tool.test.ts
 │   │   ├── search-biosphere-reserves.tool.test.ts
 │   │   ├── search-geoparks.tool.test.ts

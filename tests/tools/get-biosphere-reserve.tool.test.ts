@@ -119,7 +119,7 @@ describe('unesco_get_biosphere_reserve — record', () => {
       latitude: -10,
       longitude: -75,
     });
-    expect(text).toContain('- **Regional network:** No regional network');
+    expect(text).toContain('- **Regional network:** Not recorded');
     expect(text).toContain('**Ecological characteristics:** Not available');
     expect(text).toContain('**Socio-economic characteristics:** Not available');
     expect(text).toContain('**Website:** Not available');

@@ -49,10 +49,7 @@ export const sourcesField = sourcesFieldOf(['whc001', 'ich001', 'mab001']);
 /** One trailer line per dataset. */
 export function renderSources(sources: readonly SourceEntry[]): string {
   return sources
-    .map(
-      (s) =>
-        `Source: UNESCO — ${s.title} (${s.dataset}), data as of ${inline(s.data_as_of)}, ${s.license} · ${LICENSE_URL}`,
-    )
+    .map((s) => `Source: ${s.attribution} · data as of ${inline(s.data_as_of)} · ${LICENSE_URL}`)
     .join('\n');
 }
 
@@ -74,14 +71,13 @@ export function countOf(count: number, noun: string): string {
   return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
-/** A facet's non-zero counts as `key n · key n`, or `none` when every count is 0. */
+/** A facet's counts as `key n · key n`, or `none` when it has no entries. */
 export function renderCounts(
   counts: Record<string, number>,
   label: (key: string) => string = (key) => key,
 ): string {
   return (
     Object.entries(counts)
-      .filter(([, n]) => n > 0)
       .map(([key, n]) => `${label(key)} ${n}`)
       .join(' · ') || 'none'
   );

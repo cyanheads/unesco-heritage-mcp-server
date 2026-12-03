@@ -84,13 +84,13 @@ describe('invalid_cursor recovery on the wire', () => {
     useHub();
   });
 
-  /** The framework decoder rejects the first four; the server's pager the fifth. */
+  /** Malformed wire values rejected before the server can use the cursor. */
   const REJECTED_CURSORS = [
     ['text that is not base64url JSON', 'bad'],
     ['truncated base64url', encodeCursor({ offset: 20, limit: 20 }).slice(0, 5)],
     ['JSON with no offset', Buffer.from('{"foo":1}').toString('base64url')],
-    ['a negative offset', encodeCursor({ offset: -1, limit: 20, fp: 'x', asOf: 'y' })],
-    ['a fractional offset', encodeCursor({ offset: 1.5, limit: 20, fp: 'x', asOf: 'y' })],
+    ['a negative offset', Buffer.from('{"offset":-1,"limit":20}').toString('base64url')],
+    ['a fractional offset', Buffer.from('{"offset":1.5,"limit":20}').toString('base64url')],
   ] as const;
 
   it.each(

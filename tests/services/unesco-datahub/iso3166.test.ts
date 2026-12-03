@@ -11,6 +11,7 @@ import {
   ISO_3166_PAIRS,
   isAssignedAlpha2,
   normalizeCountry,
+  resolveCountryName,
 } from '@/services/unesco-datahub/iso3166.js';
 import { ICH_ROWS, MAB_ROWS, WHC_ROWS } from '../../fixtures/rows.js';
 
@@ -78,6 +79,25 @@ describe('normalizeCountry', () => {
     expect(normalizeCountry(undefined)).toBeUndefined();
     expect(normalizeCountry(null)).toBeNull();
     expect(normalizeCountry(33)).toBe(33);
+  });
+});
+
+describe('resolveCountryName', () => {
+  it.each([
+    ['Guinea', 'GN'],
+    ['Niger', 'NE'],
+    ['Nigeria', 'NG'],
+    ['Sudan', 'SD'],
+    ['South Sudan', 'SS'],
+    [" cÔTE-d'IVOIRE ", 'CI'],
+    ['Ivory Coast', 'CI'],
+    ['DRC', 'CD'],
+    ['Congo - Brazzaville', 'CG'],
+    ['Korea', undefined],
+    ['Congo', undefined],
+    ['Brazzaville', undefined],
+  ])('resolves %j to %j', (name, expected) => {
+    expect(resolveCountryName(name)).toBe(expected);
   });
 });
 

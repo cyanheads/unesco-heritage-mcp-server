@@ -3,7 +3,7 @@
  * id_no: description (English, or another UNESCO language on request, with an
  * explicit English fallback), statement of Outstanding Universal Value,
  * criteria with meanings, States Parties, coordinates, area, years, Danger-list
- * year, component parts, names in six languages, and the main image credit.
+ * year, component parts, names in six languages, and the main image with its caption and credit.
  * @module mcp-server/tools/definitions/get-site.tool
  */
 
@@ -37,7 +37,7 @@ import {
 export const getSiteTool = tool('unesco_get_site', {
   title: 'Get World Heritage site',
   description:
-    "Fetch one World Heritage site's full record by id_no: its description, statement of Outstanding Universal Value, each inscription criterion with its meaning (criterion (vi) marked as inferred), States Parties, coordinates, area, inscription and later years, Danger-list year, component parts, names in six languages, and the main image with its copyright credit. description_language returns UNESCO's French, Spanish, Russian, Arabic, or Chinese description instead of the English one. Intangible heritage UNESCO links to the site is listed by unesco_search_intangible_heritage with world_heritage_site.",
+    "Fetch one World Heritage site's full record by id_no: its description, statement of Outstanding Universal Value, each inscription criterion with its meaning (criterion (vi) marked as inferred), States Parties, coordinates, area, inscription and later years, Danger-list year, component parts, names in six languages, and the main image with its English caption and credit when recorded. description_language returns UNESCO's French, Spanish, Russian, Arabic, or Chinese description instead of the English one. Intangible heritage UNESCO links to the site is listed by unesco_search_intangible_heritage with world_heritage_site.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     id_no: idNoInput(
@@ -152,11 +152,12 @@ export const getSiteTool = tool('unesco_get_site', {
         url: z
           .string()
           .describe('Main image URL (opens in a browser; not fetched by this server).'),
+        caption: z.string().optional().describe('English caption, when recorded.'),
         copyright: z.string().optional().describe('Copyright holder, when recorded.'),
         author: z.string().optional().describe('Photographer, when recorded.'),
       })
       .optional()
-      .describe('Main image with its credit, when UNESCO lists one.'),
+      .describe('Main image with its caption and credit, when UNESCO lists one.'),
     url: z.string().describe("The site's UNESCO page URL."),
   }),
   enrichment: {
@@ -290,11 +291,15 @@ export const getSiteTool = tool('unesco_get_site', {
       lines.push('**Components:** None listed', '');
     }
     if (r.image) {
-      lines.push(
-        `**Image:** ${bareUrl(r.image.url)}`,
+      const credits = [
         ...(r.image.copyright ? [`© ${inline(r.image.copyright)}`] : []),
         ...(r.image.author ? [`Photo: ${inline(r.image.author)}`] : []),
-      );
+      ];
+      lines.push(`**Image:** ${bareUrl(r.image.url)}`);
+      if (r.image.caption) {
+        lines.push('', quoted('Caption', r.image.caption), ...(credits.length > 0 ? [''] : []));
+      }
+      lines.push(...credits);
     } else {
       lines.push('**Image:** Not available');
     }

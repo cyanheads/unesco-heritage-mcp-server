@@ -7,6 +7,7 @@
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { loadCountryFilter } from '@/mcp-server/shared/country-filter.js';
 import {
   combinedFiltersFragment,
   composePageNotice,
@@ -28,7 +29,7 @@ import {
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
 import { inline, quote } from '@/mcp-server/shared/markdown.js';
-import { countryDisplayName, isAssignedAlpha2 } from '@/services/unesco-datahub/iso3166.js';
+import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
   applyFilters,
   bestSingleRemoval,
@@ -168,14 +169,14 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 
 export const searchGeoparksTool = tool('unesco_search_geoparks', {
   title: 'Search UNESCO Global Geoparks',
-  description: `Search UNESCO Global Geoparks by keyword, country, designation year range, transnational status, or distance from a point. Every keyword must appear at the start of a word in the geopark's name, introduction, description, or account of how it sustains local communities, and name matches rank first. A country is an ISO 3166-1 alpha-2 or alpha-3 code and matches every geopark it takes part in, transnational geoparks included. Geoparks UNESCO recognized before the Global Geopark label existed are dated ${LABEL_YEAR}, the year it was created. Results page with next_cursor and carry facet counts over the whole match.`,
+  description: `Search UNESCO Global Geoparks by keyword, country, designation year range, transnational status, or distance from a point. Every keyword must appear at the start of a word in the geopark's name, introduction, description, or account of how it sustains local communities, and name matches rank first. A country is a code or exact English name and matches every geopark it takes part in, transnational geoparks included. Geoparks UNESCO recognized before the Global Geopark label existed are dated ${LABEL_YEAR}, the year it was created. Results page with next_cursor and carry facet counts over the whole match.`,
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     query: queryInput(
       `Keywords; every word must match the start of a word in the geopark's name, introduction, description, or account of sustaining local communities. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching. For a landform, use a word such as volcanic, karst, or fossil.`,
     ),
     country: countryInput(
-      'ISO 3166-1 alpha-2 or alpha-3 code, any case (FR, FRA). Matches every geopark the country takes part in, transnational geoparks included. For a country name, look up its code with unesco_list_reference (topic countries).',
+      'ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches every geopark the country takes part in, transnational geoparks included. For partial or unresolved names, use unesco_list_reference (topic countries).',
     ),
     transnational: booleanInput(
       'true: only geoparks spanning more than one country. false: only single-country geoparks.',
@@ -218,7 +219,7 @@ export const searchGeoparksTool = tool('unesco_search_geoparks', {
     {
       reason: 'unknown_country',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'country is not a recognized ISO 3166-1 alpha-2 or alpha-3 code, such as a country name or an unassigned code',
+      when: 'country is neither a recognized code nor an unambiguous exact English name or alias',
       severity: 'notice',
       recovery:
         'Call unesco_list_reference with topic countries and filter set to the country name to find its ISO code, then call unesco_search_geoparks again with that code.',
@@ -285,20 +286,22 @@ export const searchGeoparksTool = tool('unesco_search_geoparks', {
       );
     }
 
-    const geoparks = await getUnescoDataHubService().getGeoparks(ctx);
-    const { records, folded } = geoparks;
-
-    let country: { code: string; name: string } | undefined;
-    if (input.country) {
-      if (!isAssignedAlpha2(input.country) && !geoparks.codes.has(input.country)) {
+    const {
+      snapshot: geoparks,
+      country,
+      countryNotice,
+    } = await loadCountryFilter(
+      input.country,
+      () => getUnescoDataHubService().getGeoparks(ctx),
+      (value) => {
         throw ctx.fail(
           'unknown_country',
-          `"${inline(input.country)}" is not an ISO 3166-1 alpha-2 or alpha-3 country code.`,
-          { country: input.country },
+          `"${inline(value)}" does not resolve to a country code or exact English country name.`,
+          { country: value },
         );
-      }
-      country = { code: input.country, name: countryDisplayName(input.country) };
-    }
+      },
+    );
+    const { records, folded } = geoparks;
 
     const limit = input.limit;
     const applied: AppliedFilters = {
@@ -375,7 +378,7 @@ export const searchGeoparksTool = tool('unesco_search_geoparks', {
     });
     ctx.enrich({ truncated: false, shown: page.length, cap: limit });
 
-    const fragments: string[] = [];
+    const fragments = countryNotice ? [countryNotice] : [];
     if (total === 0) {
       if (filters.length >= 2) {
         fragments.push(

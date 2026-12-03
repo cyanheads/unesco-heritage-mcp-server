@@ -295,7 +295,7 @@ describe('unesco_search_geoparks — filters', () => {
 
   it.each([
     ['an unassigned code', 'ZZ'],
-    ['a country name', 'Poland'],
+    ['an unknown country name', 'Atlantis'],
     ['an unassigned alpha-3 code', 'ZZZ'],
   ])('rejects %s as unknown_country with the declared recovery', async (_label, country) => {
     const result = await runToolContract(tool, { country } as never);

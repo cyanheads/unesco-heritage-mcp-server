@@ -60,7 +60,7 @@ describe('unesco_get_site — record', () => {
   });
 
   it('returns the full record for a well-formed site', async () => {
-    const { out } = await get({ id_no: '101' });
+    const { out, text } = await get({ id_no: '101' });
     expect(out).toMatchObject({
       id_no: '101',
       name: 'Alderfen Old Town',
@@ -94,6 +94,11 @@ describe('unesco_get_site — record', () => {
     expect(out.components.map((c) => c.ref)).toEqual(['101-001', '101-002', '101-003']);
     expect(out.components[0]?.name).toBe('North Gate, Upper Ward');
     expect(out).not.toHaveProperty('danger_listed_year');
+    expect(out.image).not.toHaveProperty('caption');
+    expect(text).toContain(
+      '**Image:** https://whc.unesco.org/document/101\n© Synthetic Photo Agency\nPhoto: A. Tester',
+    );
+    expect(text).not.toContain('**Caption:**');
   });
 
   it('carries the source attribution and the component-cap fields', async () => {
@@ -109,6 +114,33 @@ describe('unesco_get_site — record', () => {
     ]);
     expect(out).toMatchObject({ truncated: false, shown: 3, cap: 20 });
     expect(out.notice).toBeUndefined();
+  });
+
+  it('returns the caption as free text and places credits outside its quote', async () => {
+    const caption = 'A specimen  in its mount.\n\nSecond line.';
+    useHub({
+      rows: { whc001: [whcRow({ main_image_caption_en: caption })] },
+    });
+    const { out, text } = await get({ id_no: '900' });
+    expect(out.image?.caption).toBe(caption);
+    expect(text).toContain(
+      '**Image:** https://whc.unesco.org/document/900\n\n**Caption:**\n> A specimen  in its mount.\n>\n> Second line.\n\n© Synthetic Photo Agency\nPhoto: A. Tester',
+    );
+  });
+
+  it('returns the credited image when metadata leaves out the caption field', async () => {
+    const absent = ['main_image_caption_en'];
+    useHub({
+      fields: { whc001: fieldsWithout('whc001', absent) },
+      rows: { whc001: withoutKeys([whcRow()], absent) },
+    });
+    const { out, text } = await get({ id_no: '900' });
+    expect(out.image).toEqual({
+      url: 'https://whc.unesco.org/document/900',
+      copyright: 'Synthetic Photo Agency',
+      author: 'A. Tester',
+    });
+    expect(text).not.toContain('**Caption:**');
   });
 
   it('marks criterion (vi) as inferred when the statement names it and UNESCO omits it', async () => {
@@ -806,7 +838,7 @@ describe('unesco_get_site — description_language', () => {
     expect(out.description).toBe('A synthetic walled town used as test data.');
     expect(textBlocks(result)).toEqual([
       "## Alderfen Old Town (id_no 101)\n- **Category:** Cultural\n- **Region:** Europe and North America\n- **States Parties:** France (FR)\n- **Transboundary:** No\n- **Inscribed:** 1988\n- **Secondary years:** 2005, 2012\n- **Danger:** Not in Danger\n- **Area:** 120.5 ha\n- **Coordinates:** 48, 2\n- **URL:** https://whc.unesco.org/en/list/101/\n\n**Criteria:**\n- (ii) An important interchange of human values over time or within a cultural area, in architecture, technology, monumental arts, town planning, or landscape design. (recorded)\n- (iv) An outstanding example of a type of building, architectural or technological ensemble, or landscape illustrating significant stages in human history. (recorded)\n\n**Description:**\n> A synthetic walled town used as test data.\n\n**Statement of Outstanding Universal Value:**\n> Criterion (ii): synthetic exchange of ideas.\n>\n> Criterion (iv): synthetic ensemble.\n\n**Other names:**\n- fr: Vieille Ville d'Alderfen\n- es: Casco Antiguo de Alderfen\n- zh: 奥德芬古城\n\n**Components** (3 of 3):\n- 101-001 — North Gate, Upper Ward (48.01, 2.01)\n- 101-002 — Market Hall (48.02, 2.02)\n- 101-003 — Old Mill (48.03, 2.03)\n\n**Image:** https://whc.unesco.org/document/101\n© Synthetic Photo Agency\nPhoto: A. Tester",
-      '\n\nSource: UNESCO — World Heritage List (whc001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/\n**truncated:** false\n**shown:** 3\n**cap:** 20',
+      '\n\nSource: UNESCO — World Heritage List (whc001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/\n**truncated:** false\n**shown:** 3\n**cap:** 20',
     ]);
   });
 

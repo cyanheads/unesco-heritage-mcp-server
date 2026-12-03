@@ -320,7 +320,7 @@ describe('unesco_search_biosphere_reserves — filters', () => {
 
   it.each([
     ['an unassigned code', 'ZZ'],
-    ['a country name', 'Poland'],
+    ['an unknown country name', 'Atlantis'],
     ['an unassigned alpha-3 code', 'ZZZ'],
   ])('rejects %s as unknown_country with the declared recovery', async (_label, country) => {
     const result = await runToolContract(tool, { country } as never);
@@ -385,6 +385,56 @@ describe('unesco_search_biosphere_reserves — filters', () => {
     const { out } = await search({ regional_network: 'IberoMAB' });
     expect(out).toMatchObject({ totalCount: 0, shown: 0, truncated: false });
     expect(out.notice).toBeUndefined();
+  });
+
+  it('pages through reserves whose regional network is unrecorded', async () => {
+    useHub({
+      rows: {
+        mab001: [
+          ...MAB_ROWS,
+          mabRow({ mab_id: 'FRZebra2001', title_en: 'Zebra Reserve', regional_network: null }),
+        ],
+      },
+    });
+    const unfiltered = (await search()).out;
+    expect(unfiltered.facets.regional_network.none).toBe(2);
+
+    const { out, text } = await search({ regional_network: ' NONE ', limit: 1 });
+    expect(out).toMatchObject({ totalCount: 2, shown: 1, truncated: true });
+    expect(out.applied_filters.regional_network).toBe('none');
+    expect(ids(out)).toEqual(['PEÑandu2001']);
+    expect(out.reserves[0]).not.toHaveProperty('regional_network');
+    expect(text).toContain('Regional network not recorded');
+    expect(text).toContain('- regional_network: none');
+    const second = (await search({ cursor: out.next_cursor, limit: 1, regional_network: 'none' }))
+      .out;
+    expect(ids(second)).toEqual(['FRZebra2001']);
+    expect(second.next_cursor).toBeUndefined();
+
+    const state = readCursor(
+      out.next_cursor as string,
+      requestContextService.createRequestContext({ operation: 'test' }),
+    );
+    const pastEnd = await search({
+      cursor: makeCursor({ ...state, limit: 1, offset: 2 }),
+      limit: 1,
+      regional_network: 'none',
+    });
+    expect(pastEnd.out).toMatchObject({ totalCount: 2, shown: 0, truncated: false, reserves: [] });
+    expect(pastEnd.text).toContain('The cursor is past the last of 2 results.');
+
+    const changed = await runToolContract(tool, {
+      cursor: out.next_cursor,
+      limit: 1,
+      regional_network: 'EuroMAB',
+    } as never);
+    expect(errorOf(changed).data).toMatchObject({
+      reason: 'cursor_mismatch',
+      recovery: { hint: declaredRecovery(tool.errors, 'cursor_mismatch') },
+    });
+
+    const empty = (await search({ country: 'DE', regional_network: 'none' })).out;
+    expect(empty).toMatchObject({ totalCount: 0, shown: 0, reserves: [] });
   });
 
   it('filters by transboundary and SIDS status in both directions', async () => {
@@ -1293,7 +1343,9 @@ describe('unesco_search_biosphere_reserves — zero-result and under-cap pages (
     expect(text).toContain('**0 biosphere reserves on this page**');
     expect(text).toContain('### Applied filters');
     expect(text).toContain('- Top countries: none');
-    expect(text).toContain('- Region: none');
+    expect(text).toContain(
+      '- Region: Africa 0 · Arab States 0 · Asia and the Pacific 0 · Europe and North America 0 · Latin America and the Caribbean 0',
+    );
     expect(text).toContain('Source: UNESCO — Man and the Biosphere Programme (mab001)');
   });
 
@@ -1415,7 +1467,7 @@ describe('unesco_search_biosphere_reserves — include_description', () => {
     ),
     ...reserveBlock(
       'Ñandu Highland Reserve (PEÑandu2001)',
-      'Peru (PE) · Latin America and the Caribbean · No regional network · Designated 2001 · No periodic review recorded · Transboundary: No · SIDS: No · Area: 5000 ha (marine 0 ha) · Population: 1000 · Coordinates: -10, -75',
+      'Peru (PE) · Latin America and the Caribbean · Regional network not recorded · Designated 2001 · No periodic review recorded · Transboundary: No · SIDS: No · Area: 5000 ha (marine 0 ha) · Population: 1000 · Coordinates: -10, -75',
     ),
   ].join('\n');
   const withoutQuotes = (block: string) =>
@@ -1634,7 +1686,7 @@ describe('unesco_search_biosphere_reserves — format() parity and text safety',
       expect(body).toContain(`### ${r.name} (${r.mab_id})`);
       expect(body).toContain(`${r.country} (${r.country_code})`);
       expect(body).toContain(r.regions.join(', '));
-      expect(body).toContain(r.regional_network ?? 'No regional network');
+      expect(body).toContain(r.regional_network ?? 'Regional network not recorded');
       expect(body).toContain(`Designated ${r.designation_year}`);
       expect(body).toContain(
         r.last_periodic_review_year !== undefined
@@ -1654,10 +1706,10 @@ describe('unesco_search_biosphere_reserves — format() parity and text safety',
     expect(text).toContain('Source: UNESCO — Man and the Biosphere Programme (mab001)');
   });
 
-  it('says so for a reserve outside every network and shows the matched tier only with a query', async () => {
+  it('says when the network is unrecorded and shows the matched tier only with a query', async () => {
     expect((await search()).text).not.toContain('Matched in:');
     const { text } = await search({ query: 'nandu' });
-    expect(text).toContain('No regional network');
+    expect(text).toContain('Regional network not recorded');
     expect(text).toContain('Matched in: name');
   });
 
@@ -1667,8 +1719,12 @@ describe('unesco_search_biosphere_reserves — format() parity and text safety',
     expect(text).toContain('- region: Europe and North America');
     expect(text).toContain(`- regional_network: ${EURO_MAB}`);
     expect(text).toContain('- sort: relevance');
-    expect(text).toContain('- Region: Europe and North America 2');
-    expect(text).toContain(`- Regional network: ${EURO_MAB} 2`);
+    expect(text).toContain(
+      '- Region: Africa 0 · Arab States 0 · Asia and the Pacific 0 · Europe and North America 2 · Latin America and the Caribbean 0',
+    );
+    const networkLine = text.split('\n').find((line) => line.startsWith('- Regional network:'));
+    expect(networkLine).toContain(`${EURO_MAB} 2`);
+    expect(networkLine).toContain('none 0');
     expect(text).toContain('- Top countries: Germany (DE) 1 · Poland (PL) 1');
   });
 

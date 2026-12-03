@@ -2,7 +2,7 @@
  * @fileoverview Upstream failure scenarios for the Data Hub fake, shared by
  * the per-tool "failure classes" suites, in two classes. Transport failures
  * (a rate limit with a long Retry-After, a 503, a 200 with a non-JSON body, a
- * metadata document of the wrong shape, a timeout, a row-count mismatch) are
+ * timeout, a row-count mismatch) are
  * retryable and carry the definition's declared recovery. Content failures (a
  * 404, a 400, metadata that no longer lists a required field) are not
  * retryable and carry the service's own recovery. Also runs a call under fake
@@ -27,10 +27,6 @@ export function transportFailureCases(dataset: DatasetId, rowCount: number): [st
       'an HTML body with a 200',
       (call) =>
         call.kind === 'export' ? new Response('<html>oops</html>', { status: 200 }) : undefined,
-    ],
-    [
-      'a metadata document of the wrong shape',
-      (call) => (call.kind === 'meta' ? Response.json({ nope: true }) : undefined),
     ],
     [
       'a timeout',

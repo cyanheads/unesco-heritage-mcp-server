@@ -80,6 +80,12 @@ describe('buildSiteRecord', () => {
     expect(record).not.toHaveProperty('criteria_inferred');
   });
 
+  it('keeps the image caption in the full record even when components are omitted', () => {
+    const caption = 'Detail of a specimen  in its mount.\nScale: 11 cm.';
+    const { site } = toHeritageSite(WhcRowSchema.parse(whcRow({ main_image_caption_en: caption })));
+    expect(buildSiteRecord(site, 0)).toMatchObject({ components: [], image: { caption } });
+  });
+
   it.each([
     [0, 0],
     [2, 2],

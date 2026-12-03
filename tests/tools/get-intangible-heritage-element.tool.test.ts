@@ -389,7 +389,7 @@ describe('unesco_get_intangible_heritage_element — description_language', () =
     expect(out.description).toBe('First paragraph.\n\nSecond paragraph.');
     expect(textBlocks(result)).toEqual([
       '## Synthetic Weaving Rite (ich_ref 1001)\n- **French name:** Rite de Tissage Synthétique\n- **List:** Representative List\n- **Countries:** France (FR), Belgium (BE)\n- **Inscribed:** 2010\n- **Multinational:** Yes\n- **URL:** https://ich.unesco.org/en/RL/09000\n\n**Description:**\n> First paragraph.\n>\n> Second paragraph.\n\n**Concepts:** Textile craft\n**Secondary concepts:** Community, Ritual\n\n**Linked World Heritage sites:**\n- 101 — Alderfen Old Town\n- 102 — Brindle Frontier Forest\n\n**Image:** https://ich.unesco.org/img/photo/thumb/9000.jpg\n\n**Caption:**\n> A synthetic caption.\n\n© Synthetic Photo Agency\nPhoto: A. Tester',
-      '\n\nSource: UNESCO — Intangible Heritage List (ich001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/',
+      '\n\nSource: UNESCO — Intangible Heritage List (ich001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/',
     ]);
   });
 

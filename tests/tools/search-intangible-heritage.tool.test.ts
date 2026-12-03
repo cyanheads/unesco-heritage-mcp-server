@@ -281,6 +281,101 @@ describe('unesco_search_intangible_heritage — keyword query', () => {
   });
 });
 
+describe('unesco_search_intangible_heritage — primary concept', () => {
+  beforeEach(() => {
+    useHub({
+      rows: {
+        ich001: [
+          ichRow({
+            ich_public_ref: '1',
+            countries: ['FR'],
+            concepts_primary_names: ['Vocal music', 'Vocal music'],
+          }),
+          ichRow({
+            ich_public_ref: '2',
+            countries: ['IT'],
+            concepts_primary_names: ['Vocal music'],
+          }),
+          ichRow({
+            ich_public_ref: '3',
+            concepts_primary_names: ['Vocal music traditions'],
+            concepts_secondary_names: ['Vocal music'],
+          }),
+        ],
+      },
+    });
+  });
+
+  it('counts each element once in the unfiltered facet and retains broader keyword matches', async () => {
+    expect((await search()).out.facets.top_concepts).toContainEqual({
+      term: 'Vocal music',
+      count: 2,
+    });
+    expect((await search({ query: 'vocal music' })).out.totalCount).toBe(3);
+  });
+
+  it('selects the whole folded primary term and carries it on both surfaces', async () => {
+    const { out, text } = await search({ primary_concept: 'Vócal MUSIC' });
+    expect(refs(out).sort()).toEqual(['1', '2']);
+    expect(out.applied_filters.primary_concept).toBe('Vócal MUSIC');
+    expect(text).toContain('Vócal MUSIC');
+    expect((await search({ primary_concept: 'Vocal music', country: 'IT' })).out.totalCount).toBe(
+      1,
+    );
+    expect((await search({ primary_concept: '   ' })).out.totalCount).toBe(3);
+    const empty = await search({ primary_concept: 'Vocal' });
+    expect(empty.out.elements).toEqual([]);
+    expect(empty.out.notice).toContain('primary concept');
+    expect(empty.text).toContain(empty.out.notice);
+  });
+
+  it('preserves the concept across pages and refuses a cursor from another cohort', async () => {
+    const args = { primary_concept: 'Vocal music', limit: 1 };
+    const first = await search(args);
+    expect(first.out.truncated).toBe(true);
+    const second = await search({ ...args, cursor: first.out.next_cursor });
+    expect([...refs(first.out), ...refs(second.out)].sort()).toEqual(['1', '2']);
+    expect(second.out.next_cursor).toBeUndefined();
+    const wrong = await runToolContract(tool, {
+      primary_concept: 'Vocal',
+      cursor: first.out.next_cursor,
+    } as never);
+    expect(errorOf(wrong).data?.reason).toBe('cursor_mismatch');
+  });
+
+  it('loads JSON-quoted export members without stripping quotes from a legacy concept', async () => {
+    useHub({
+      rows: {
+        ich001: [
+          ichRow({
+            ich_public_ref: '1',
+            countries: ['"FR"'],
+            concepts_primary_names: ['"Vocal music"'],
+            concepts_secondary_names: ['"Chants"'],
+          }),
+          ichRow({
+            ich_public_ref: '2',
+            countries: ['IT'],
+            concepts_primary_names: ['"Quoted title"'],
+          }),
+        ],
+      },
+    });
+    const { out } = await search();
+    expect(out.elements).toContainEqual(
+      expect.objectContaining({ ich_ref: '1', country_codes: ['FR'], concepts: ['Vocal music'] }),
+    );
+    expect(out.elements).toContainEqual(
+      expect.objectContaining({
+        ich_ref: '2',
+        country_codes: ['IT'],
+        concepts: ['"Quoted title"'],
+      }),
+    );
+    expect((await search({ query: 'chants' })).out.totalCount).toBe(1);
+  });
+});
+
 describe('unesco_search_intangible_heritage — filters', () => {
   beforeEach(() => {
     useHub();

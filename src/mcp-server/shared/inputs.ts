@@ -62,7 +62,7 @@ export function descriptionLanguageInput<const L extends readonly [string, ...st
   return blankAsUnset(z.enum(languages).optional(), foldToEnum(languages)).describe(description);
 }
 
-/** An ISO 3166-1 alpha-2 or alpha-3 code, any case, normalized to alpha-2. */
+/** A country code or exact English name; normalize known codes before lookup. */
 export function countryInput(description: string) {
   return blankAsUnset(z.string().max(64).optional(), normalizeCountry).describe(description);
 }
@@ -156,13 +156,15 @@ const NearSchema = z
   })
   .strict();
 
-/** A `near` point; an object whose every field is blank is unset. */
+/** A `near` point; an object with only recognized blank fields is unset. */
 export function nearInput(description: string) {
   return z
     .preprocess((value) => {
       if (value && typeof value === 'object' && !Array.isArray(value)) {
-        const blank = Object.values(value).every(
-          (v) => v === undefined || v === null || isBlank(v),
+        const blank = Object.entries(value).every(
+          ([key, field]) =>
+            Object.hasOwn(NearSchema.shape, key) &&
+            (field === undefined || field === null || isBlank(field)),
         );
         return blank ? undefined : value;
       }
@@ -171,12 +173,30 @@ export function nearInput(description: string) {
     .describe(description);
 }
 
-/** A site page or any sub-page under it (`…/list/162/gallery/`). */
-const WHC_PAGE_URL =
-  /^(?:https?:\/\/)?(?:www\.)?whc\.unesco\.org\/[a-z-]+\/list\/(\d+)(?:\/[^?#\s]*)?(?:[?#].*)?$/i;
-/** An element page, with or without the title slug before the ref (`…/RL/some-title-01964`). */
-const ICH_PAGE_URL =
-  /^(?:https?:\/\/)?(?:www\.)?ich\.unesco\.org\/[a-z-]+\/(?:RL|USL|Art18)\/(?:[^/?#\s]*-)?(\d+)\/?(?:[?#].*)?$/i;
+/** JSON Schema has no regex flags, so fixed URL segments carry ASCII case pairs. */
+function urlLiteral(value: string): string {
+  return value
+    .replaceAll('.', '\\.')
+    .replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+}
+
+const PAGE_PREFIX = `(?:${urlLiteral('http')}${urlLiteral('s')}?://)?(?:${urlLiteral('www.')})?`;
+const LANGUAGE = '[a-zA-Z-]+';
+
+/** Keep trailing whitespace out of the suffix so the outer trim pattern scans it once. */
+const PAGE_SUFFIX = String.raw`(?:[?#](?:[^\r\n\u2028\u2029]*\S)?)?`;
+
+function whcPageId(digits: string): string {
+  return String.raw`${PAGE_PREFIX}${urlLiteral('whc.unesco.org')}/${LANGUAGE}/${urlLiteral('list')}/(${digits})(?:/[^?#\s]*)?${PAGE_SUFFIX}`;
+}
+
+function ichPageId(digits: string): string {
+  const lists = [urlLiteral('rl'), urlLiteral('usl'), urlLiteral('art18')].join('|');
+  return String.raw`${PAGE_PREFIX}${urlLiteral('ich.unesco.org')}/${LANGUAGE}/(?:${lists})/(?:[^/?#\s]*-)?(${digits})/?${PAGE_SUFFIX}`;
+}
+
+const WHC_PAGE_URL = new RegExp(`^${whcPageId(String.raw`\d+`)}$`);
+const ICH_PAGE_URL = new RegExp(`^${ichPageId(String.raw`\d+`)}$`);
 
 function normalizeNumericId(value: unknown, pageUrl: RegExp): unknown {
   if (typeof value === 'number' && Number.isInteger(value)) return String(value);
@@ -186,33 +206,57 @@ function normalizeNumericId(value: unknown, pageUrl: RegExp): unknown {
   return /^\d+$/.test(fromUrl) ? fromUrl.replace(/^0+(?=\d)/, '') : fromUrl;
 }
 
-/** `id_no` / `world_heritage_site` preprocess: number → digits, page URL → id, leading zeros stripped. */
+/** Canonicalize a World Heritage ID from digits, a number, or a site page URL. */
 export function normalizeWhcId(value: unknown): unknown {
   return normalizeNumericId(value, WHC_PAGE_URL);
 }
 
-/** `ich_ref` preprocess: number → digits, element page URL → ref, leading zeros stripped. */
+/** Canonicalize an intangible heritage reference from digits, a number, or an element page URL. */
 export function normalizeIchRef(value: unknown): unknown {
   return normalizeNumericId(value, ICH_PAGE_URL);
 }
 
-const NUMERIC_ID = /^[1-9]\d{0,4}$/;
+const PADDED_ID = String.raw`0*[1-9]\d{0,4}`;
+
+function idWireVariants(pageId: (digits: string) => string, recovery: string, optional = false) {
+  const blank = optional ? String.raw`\s*|` : '';
+  const pattern = new RegExp(String.raw`^(?:${blank}\s*(?:${PADDED_ID}|${pageId(PADDED_ID)})\s*)$`);
+  const error = { error: recovery };
+  /** Keep the regex in the advertised schema, with the same check producing a readable runtime issue. */
+  const string = z
+    .string(error)
+    .refine((value) => pattern.test(value), error)
+    .meta({
+      pattern: pattern.source,
+    });
+  return [z.number(error).int(error).min(1, error).max(99_999, error), string] as const;
+}
+
+const WHC_ID_RECOVERY =
+  'Use a whole number from 1 to 99999, a digit string such as 00162, or a whc.unesco.org World Heritage site page URL.';
+const ICH_ID_RECOVERY =
+  'Use a whole number from 1 to 99999, a digit string such as 01964, or an ich.unesco.org intangible heritage element page URL.';
+const WHC_ID_WIRE = z.union(idWireVariants(whcPageId, WHC_ID_RECOVERY));
+const OPTIONAL_WHC_ID_WIRE = z
+  .union([...idWireVariants(whcPageId, WHC_ID_RECOVERY, true), z.null({ error: WHC_ID_RECOVERY })])
+  .optional();
+const ICH_ID_WIRE = z.union(idWireVariants(ichPageId, ICH_ID_RECOVERY));
 
 /** A required World Heritage `id_no`. */
 export function idNoInput(description: string) {
-  return z.preprocess(normalizeWhcId, z.string().regex(NUMERIC_ID)).describe(description);
+  return WHC_ID_WIRE.transform((value) => String(normalizeWhcId(value))).describe(description);
 }
 
-/** An optional World Heritage `id_no` (blank = unset). */
+/** An optional World Heritage `id_no` (null or blank = unset). */
 export function optionalIdNoInput(description: string) {
-  return blankAsUnset(z.string().regex(NUMERIC_ID).optional(), normalizeWhcId).describe(
-    description,
-  );
+  return OPTIONAL_WHC_ID_WIRE.transform((value) =>
+    value == null || isBlank(value) ? undefined : String(normalizeWhcId(value)),
+  ).describe(description);
 }
 
 /** A required intangible heritage `ich_ref`. */
 export function ichRefInput(description: string) {
-  return z.preprocess(normalizeIchRef, z.string().regex(NUMERIC_ID)).describe(description);
+  return ICH_ID_WIRE.transform((value) => String(normalizeIchRef(value))).describe(description);
 }
 
 /**

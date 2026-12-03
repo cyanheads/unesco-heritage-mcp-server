@@ -44,7 +44,7 @@ export interface HeritageSite {
   /** UNESCO's translations of the short description, each present when published. */
   description_translations: { fr?: string; es?: string; ru?: string; ar?: string; zh?: string };
   id_no: string;
-  image?: { url: string; copyright?: string; author?: string };
+  image?: { url: string; caption?: string; copyright?: string; author?: string };
   in_danger: boolean;
   inscribed_year: number;
   justification?: string;

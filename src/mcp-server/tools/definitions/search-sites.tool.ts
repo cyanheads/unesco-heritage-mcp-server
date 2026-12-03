@@ -8,6 +8,7 @@
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { loadCountryFilter } from '@/mcp-server/shared/country-filter.js';
 import {
   combinedFiltersFragment,
   composePageNotice,
@@ -32,7 +33,7 @@ import {
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
 import { inline, quote } from '@/mcp-server/shared/markdown.js';
-import { countryDisplayName, isAssignedAlpha2 } from '@/services/unesco-datahub/iso3166.js';
+import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
   applyFilters,
   bestSingleRemoval,
@@ -270,14 +271,14 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 export const searchSitesTool = tool('unesco_search_sites', {
   title: 'Search World Heritage sites',
   description:
-    "Search the UNESCO World Heritage List by keyword, country, category (Cultural, Natural, Mixed), region, inscription criteria (i)–(x), inscription year range, Danger-list status, transboundary status, or distance from a point. Every keyword must appear at the start of a word in a site's name (any of six languages), component names, description, or statement of Outstanding Universal Value; name matches rank first, then component matches, which list the components that matched. A country is an ISO 3166-1 alpha-2 or alpha-3 code and matches every site it shares, transboundary sites included. Set in_danger to true for the List of World Heritage in Danger; the data records the year of each site's current Danger-list entry but no threat factors. Criterion (vi) is inferred from each site's statement of Outstanding Universal Value and marked as inferred. Results page with next_cursor and carry facet counts over the whole match.",
+    "Search the UNESCO World Heritage List by keyword, country, category (Cultural, Natural, Mixed), region, inscription criteria (i)–(x), inscription year range, Danger-list status, transboundary status, or distance from a point. Every keyword must appear at the start of a word in a site's name (any of six languages), component names, description, or statement of Outstanding Universal Value; name matches rank first, then component matches, which list the components that matched. A country is a code or exact English name and matches every site it shares, transboundary sites included. Set in_danger to true for the List of World Heritage in Danger; the data records the year of each site's current Danger-list entry but no threat factors. Criterion (vi) is inferred from each site's statement of Outstanding Universal Value and marked as inferred. Results page with next_cursor and carry facet counts over the whole match.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     query: queryInput(
       `Keywords; every word must match the start of a word in a site's name (any of six languages), component names, description, or statement of Outstanding Universal Value. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching.`,
     ),
     country: countryInput(
-      'ISO 3166-1 alpha-2 or alpha-3 code, any case (FR, FRA). Matches every site the country takes part in, transboundary sites included. For a country name, look up its code with unesco_list_reference (topic countries).',
+      'ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches every site the country takes part in, transboundary sites included. For partial or unresolved names, use unesco_list_reference (topic countries).',
     ),
     category: blankAsUnset(z.enum(CATEGORIES).optional(), foldToEnum(CATEGORIES)).describe(
       'Site category: Cultural, Natural, or Mixed.',
@@ -350,7 +351,7 @@ export const searchSitesTool = tool('unesco_search_sites', {
     {
       reason: 'unknown_country',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'country is not a recognized ISO 3166-1 alpha-2 or alpha-3 code, such as a country name or an unassigned code',
+      when: 'country is neither a recognized code nor an unambiguous exact English name or alias',
       severity: 'notice',
       recovery:
         'Call unesco_list_reference with topic countries and filter set to the country name to find its ISO code, then call unesco_search_sites again with that code.',
@@ -417,20 +418,22 @@ export const searchSitesTool = tool('unesco_search_sites', {
       );
     }
 
-    const heritage = await getUnescoDataHubService().getHeritage(ctx);
-    const { records, folded } = heritage;
-
-    let country: { code: string; name: string } | undefined;
-    if (input.country) {
-      if (!isAssignedAlpha2(input.country) && !heritage.codes.has(input.country)) {
+    const {
+      snapshot: heritage,
+      country,
+      countryNotice,
+    } = await loadCountryFilter(
+      input.country,
+      () => getUnescoDataHubService().getHeritage(ctx),
+      (value) => {
         throw ctx.fail(
           'unknown_country',
-          `"${inline(input.country)}" is not an ISO 3166-1 alpha-2 or alpha-3 country code.`,
-          { country: input.country },
+          `"${inline(value)}" does not resolve to a country code or exact English country name.`,
+          { country: value },
         );
-      }
-      country = { code: input.country, name: countryDisplayName(input.country) };
-    }
+      },
+    );
+    const { records, folded } = heritage;
 
     const criteria = input.criteria
       ? CRITERIA_CODES.filter((c) => input.criteria?.includes(c))
@@ -529,7 +532,7 @@ export const searchSitesTool = tool('unesco_search_sites', {
     });
     ctx.enrich({ truncated: false, shown: page.length, cap: limit });
 
-    const fragments: string[] = [];
+    const fragments = countryNotice ? [countryNotice] : [];
     if (total === 0) {
       if (filters.length >= 2) {
         fragments.push(

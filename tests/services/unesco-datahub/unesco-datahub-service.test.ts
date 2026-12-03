@@ -648,17 +648,6 @@ describe('first-load failure classes', () => {
         'a non-JSON 200',
         (call) => (call.kind === 'export' ? new Response('<html>busy</html>') : undefined),
       ],
-      [
-        'metadata of the wrong shape',
-        (call) => (call.kind === 'meta' ? Response.json({ nope: true }) : undefined),
-      ],
-      [
-        'metadata with no fields list',
-        (call) =>
-          call.kind === 'meta'
-            ? Response.json({ ...(metaDocument('whc001') as object), fields: undefined })
-            : undefined,
-      ],
     ])(
       'keeps %s retryable, with retryAfter and the unreachable message',
       async (_label, intercept) => {
@@ -1381,15 +1370,23 @@ describe('upstream failure classes (retry ladder under fake timers)', () => {
     expect(hub.callsFor('whc001', 'meta')).toHaveLength(3);
   });
 
-  it('retries a metadata document of the wrong shape', async () => {
-    const { hub, service } = makeService({
-      intercept: (call) => (call.kind === 'meta' ? Response.json({ unexpected: true }) : undefined),
-    });
-    const error = await rejectionOf(service.getHeritage(ctx()));
-    expect(error.data).toMatchObject({ reason: 'snapshot_unavailable' });
-    expect(hub.callsFor('whc001', 'meta')).toHaveLength(3);
-    expect(hub.callsFor('whc001', 'export')).toHaveLength(0);
-  });
+  it.each([{ unexpected: true }, { ...(metaDocument('whc001') as object), fields: undefined }])(
+    'retries a metadata document of the wrong shape',
+    async (document) => {
+      const { hub, service } = makeService({
+        intercept: (call) => (call.kind === 'meta' ? Response.json(document) : undefined),
+      });
+      const error = await rejectionOf(service.getHeritage(ctx()));
+      expect(error.data).toMatchObject({
+        reason: 'snapshot_unavailable',
+        retryable: true,
+        retryAfter: 60,
+      });
+      expect(error.message).toContain('returned an unreadable metadata document');
+      expect(hub.callsFor('whc001', 'meta')).toHaveLength(3);
+      expect(hub.callsFor('whc001', 'export')).toHaveLength(0);
+    },
+  );
 
   it('fails when the export is JSON but not an array', async () => {
     const { hub, service } = makeService({ rows: { whc001: { results: [] } as unknown } });
@@ -1399,6 +1396,12 @@ describe('upstream failure classes (retry ladder under fake timers)', () => {
     );
     await vi.advanceTimersByTimeAsync(10_000);
     const error = (await settled) as McpError;
+    expect(error.data).toMatchObject({
+      reason: 'snapshot_unavailable',
+      retryable: true,
+      retryAfter: 60,
+    });
+    expect(error.message).toContain('returned an unreadable export document');
     expect((error.cause as McpError).message).toContain('not a JSON array');
     expect(hub.callsFor('whc001', 'export')).toHaveLength(3);
   });

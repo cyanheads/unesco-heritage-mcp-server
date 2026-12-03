@@ -88,7 +88,7 @@ describe('unesco_get_geopark — record', () => {
       },
     ]);
     expect(text).toContain(
-      'Source: UNESCO — UNESCO Global Geoparks (eg0001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0',
+      'Source: UNESCO — UNESCO Global Geoparks (eg0001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00',
     );
   });
 

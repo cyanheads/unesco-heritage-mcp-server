@@ -11,6 +11,7 @@ import {
   composePageNotice,
   descriptionLanguageFragment,
   pageEnrichment,
+  renderCounts,
   renderSources,
   sourcesField,
   sourcesFieldOf,
@@ -67,16 +68,26 @@ describe('sourcesFieldOf', () => {
 });
 
 describe('renderSources', () => {
+  it('renders the credit supplied by the source verbatim', () => {
+    expect(renderSources([entry({ attribution: 'UNESCO — supplied credit line' })])).toContain(
+      'UNESCO — supplied credit line',
+    );
+  });
   it('renders one trailer line per dataset with title, date, license, and license URL', () => {
     expect(renderSources([entry()])).toBe(
-      'Source: UNESCO — World Heritage List (whc001), data as of 2026-09-30T02:06:00+00:00, CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/',
+      'Source: UNESCO — World Heritage List (whc001), UNESCO Data Hub, CC BY-SA 4.0 · data as of 2026-09-30T02:06:00+00:00 · https://creativecommons.org/licenses/by-sa/4.0/',
     );
   });
 
   it('joins several datasets with newlines, in order', () => {
     const lines = renderSources([
       entry(),
-      entry({ dataset: 'mab001', title: 'Man and the Biosphere Programme' }),
+      entry({
+        dataset: 'mab001',
+        title: 'Man and the Biosphere Programme',
+        attribution:
+          'UNESCO — Man and the Biosphere Programme (mab001), UNESCO Data Hub, CC BY-SA 4.0',
+      }),
     ]).split('\n');
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('(whc001)');
@@ -85,6 +96,21 @@ describe('renderSources', () => {
 
   it('renders nothing for an empty list', () => {
     expect(renderSources([])).toBe('');
+  });
+});
+
+describe('renderCounts', () => {
+  it('renders all category counts for a single-category result', () => {
+    expect(renderCounts({ Cultural: 1, Natural: 0, Mixed: 0 })).toBe(
+      'Cultural 1 · Natural 0 · Mixed 0',
+    );
+  });
+
+  it('distinguishes an empty result from a facet with no labels', () => {
+    expect(renderCounts({ i: 0, vi: 0 }, (k) => (k === 'vi' ? 'vi (inferred)' : k))).toBe(
+      'i 0 · vi (inferred) 0',
+    );
+    expect(renderCounts({})).toBe('none');
   });
 });
 

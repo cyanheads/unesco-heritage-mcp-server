@@ -52,7 +52,7 @@ export const getBiosphereReserveTool = tool('unesco_get_biosphere_reserve', {
     regional_network: z
       .enum(BIOSPHERE_NETWORK_NAMES)
       .optional()
-      .describe('MAB regional network, when the reserve belongs to one.'),
+      .describe('MAB regional network, when UNESCO records one.'),
     designation_year: z.number().describe('Year of designation.'),
     extension_years: z
       .array(z.number().describe('Year.'))
@@ -150,7 +150,7 @@ export const getBiosphereReserveTool = tool('unesco_get_biosphere_reserve', {
       `## ${inline(r.name)} (${inline(r.mab_id)})`,
       `- **Country:** ${inline(r.country)} (${r.country_code})`,
       `- **Regions:** ${r.regions.join(', ')}`,
-      `- **Regional network:** ${r.regional_network ?? 'No regional network'}`,
+      `- **Regional network:** ${r.regional_network ?? 'Not recorded'}`,
       `- **Designated:** ${r.designation_year}`,
       `- **Transboundary:** ${r.transboundary ? 'Yes' : 'No'}`,
       `- **SIDS (Small Island Developing State):** ${r.sids ? 'Yes' : 'No'}`,

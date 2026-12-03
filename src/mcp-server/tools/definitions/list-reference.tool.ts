@@ -42,6 +42,7 @@ import {
   INTANGIBLE_LIST_ACRONYMS,
   INTANGIBLE_LISTS,
   LICENSE_URL,
+  NO_RECORDED_NETWORK,
   REGION_CODES,
   REGIONS,
 } from '@/services/unesco-datahub/vocabulary.js';
@@ -149,7 +150,7 @@ const NetworkRow = z
     name: z
       .string()
       .describe(
-        'Network name, as the regional_network input of unesco_search_biosphere_reserves takes it.',
+        'Network name accepted by unesco_search_biosphere_reserves, or the legacy label "No regional network" for unrecorded networks.',
       ),
     acronym: z
       .string()
@@ -157,9 +158,14 @@ const NetworkRow = z
       .describe(
         'Network acronym, also accepted by the regional_network input. Absent on the "No regional network" row.',
       ),
-    reserve_count: z.number().describe('Biosphere reserves in the network.'),
+    reserve_count: z.number().describe('Biosphere reserves counted by this row.'),
+    meaning: z.string().optional().describe('Meaning of the legacy "No regional network" label.'),
+    filter_value: z
+      .literal(NO_RECORDED_NETWORK)
+      .optional()
+      .describe('Value to pass as regional_network for reserves without a recorded network.'),
   })
-  .describe('One MAB regional network, or the row counting reserves in none.');
+  .describe('One MAB regional network or the count of reserves without a recorded network.');
 
 const DatasetRow = z
   .object({
@@ -390,7 +396,9 @@ export const listReferenceTool = tool('unesco_list_reference', {
           );
           rows.push({
             name: 'No regional network',
-            reserve_count: biosphere.records.filter((r) => !r.regional_network).length,
+            reserve_count: biosphere.records.filter((r) => r.regional_network === undefined).length,
+            meaning: 'Regional network not recorded',
+            filter_value: NO_RECORDED_NETWORK,
           });
           return { topic, biosphere_networks: keep(rows, (r) => [r.name, r.acronym]) };
         }
@@ -493,6 +501,12 @@ export const listReferenceTool = tool('unesco_list_reference', {
           result.biosphere_networks.map((r) => [r.name, r.acronym ?? '—', String(r.reserve_count)]),
         ),
       );
+      const unrecorded = result.biosphere_networks.find((r) => r.filter_value !== undefined);
+      if (unrecorded) {
+        sections.push(
+          `**${unrecorded.name}:** ${unrecorded.meaning}. Pass \`regional_network: "${unrecorded.filter_value}"\` to unesco_search_biosphere_reserves to select these reserves.`,
+        );
+      }
     }
     if (result.datasets) {
       sections.push(

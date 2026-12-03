@@ -54,7 +54,7 @@ export interface SiteRecord {
   /** The language of `description`; set only when a language was requested and a description is returned. */
   description_language?: SiteDescriptionLanguage;
   id_no: string;
-  image?: { url: string; copyright?: string; author?: string };
+  image?: HeritageSite['image'];
   in_danger: boolean;
   inscribed_year: number;
   justification?: string;

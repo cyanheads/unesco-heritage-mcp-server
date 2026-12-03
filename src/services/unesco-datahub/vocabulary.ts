@@ -165,3 +165,6 @@ export const BIOSPHERE_NETWORK_NAMES = BIOSPHERE_NETWORKS.map((n) => n.name) as 
   BiosphereNetwork,
   ...BiosphereNetwork[],
 ];
+
+/** Search and facet key for reserves whose regional network is unrecorded. */
+export const NO_RECORDED_NETWORK = 'none';

@@ -9,6 +9,7 @@
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { loadCountryFilter } from '@/mcp-server/shared/country-filter.js';
 import {
   combinedFiltersFragment,
   composePageNotice,
@@ -30,7 +31,7 @@ import {
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
 import { inline } from '@/mcp-server/shared/markdown.js';
-import { countryDisplayName, isAssignedAlpha2 } from '@/services/unesco-datahub/iso3166.js';
+import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
   applyFilters,
   bestSingleRemoval,
@@ -39,6 +40,7 @@ import {
   countBoolean,
   countInto,
   fingerprint,
+  foldText,
   makeCursor,
   matchTier,
   type NamedFilter,
@@ -146,6 +148,7 @@ type Facets = z.infer<typeof FacetsSchema>;
 const AppliedFiltersSchema = z
   .object({
     query: z.string().optional().describe('Keyword query as given.'),
+    primary_concept: z.string().optional().describe('Whole primary concept term requested.'),
     country: z
       .object({
         code: z.string().describe('ISO 3166-1 alpha-2 code the country input resolved to.'),
@@ -167,14 +170,17 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 export const searchIntangibleHeritageTool = tool('unesco_search_intangible_heritage', {
   title: 'Search intangible heritage',
   description:
-    "Search UNESCO's Intangible Cultural Heritage lists — the Representative List, the Urgent Safeguarding List, and the Register of Good Safeguarding Practices — by keyword, country, list, inscription year range, multinational status, or linked World Heritage site. Every keyword must appear at the start of a word in an element's English or French name, its UNESCO concept terms, or its description, and name matches rank first. A country is an ISO 3166-1 alpha-2 or alpha-3 code and matches every element it shares, multinational elements included. world_heritage_site takes a site's id_no and lists the elements UNESCO links to it. Rows omit the description; read it with unesco_get_intangible_heritage_element. Results page with next_cursor and carry facet counts over the whole match.",
+    "Search UNESCO's Intangible Cultural Heritage lists — the Representative List, the Urgent Safeguarding List, and the Register of Good Safeguarding Practices — by keyword, country, list, inscription year range, multinational status, or linked World Heritage site. Every keyword must appear at the start of a word in an element's English or French name, its UNESCO concept terms, or its description, and name matches rank first. A country is a code or exact English name and matches every element it shares, multinational elements included. world_heritage_site takes a site's id_no and lists the elements UNESCO links to it. Rows omit the description; read it with unesco_get_intangible_heritage_element. Results page with next_cursor and carry facet counts over the whole match.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
+    primary_concept: blankAsUnset(z.string().trim().max(2000).optional()).describe(
+      'Whole primary concept term from facets.top_concepts[].term or elements[].concepts. Case and accents are ignored. Use query for broader keyword matches, including secondary concepts.',
+    ),
     query: queryInput(
       `Keywords; every word must match the start of a word in an element's English or French name, its UNESCO concept terms, or its description. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching.`,
     ),
     country: countryInput(
-      'ISO 3166-1 alpha-2 or alpha-3 code, any case (FR, FRA). Matches every element the country shares, multinational elements included. For a country name, look up its code with unesco_list_reference (topic countries).',
+      'ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches every element the country shares, multinational elements included. For partial or unresolved names, use unesco_list_reference (topic countries).',
     ),
     list: blankAsUnset(
       z.enum(INTANGIBLE_LISTS).optional(),
@@ -219,7 +225,7 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
     {
       reason: 'unknown_country',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'country is not a recognized ISO 3166-1 alpha-2 or alpha-3 code, such as a country name or an unassigned code',
+      when: 'country is neither a recognized code nor an unambiguous exact English name or alias',
       severity: 'notice',
       recovery:
         'Call unesco_list_reference with topic countries and filter set to the country name to find its ISO code, then call unesco_search_intangible_heritage again with that code.',
@@ -283,24 +289,27 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
       throw ctx.fail('sort_needs_input', 'sort relevance needs query.');
     }
 
-    const intangible = await getUnescoDataHubService().getIntangible(ctx);
-    const { records, folded } = intangible;
-
-    let country: { code: string; name: string } | undefined;
-    if (input.country) {
-      if (!isAssignedAlpha2(input.country) && !intangible.codes.has(input.country)) {
+    const {
+      snapshot: intangible,
+      country,
+      countryNotice,
+    } = await loadCountryFilter(
+      input.country,
+      () => getUnescoDataHubService().getIntangible(ctx),
+      (value) => {
         throw ctx.fail(
           'unknown_country',
-          `"${inline(input.country)}" is not an ISO 3166-1 alpha-2 or alpha-3 country code.`,
-          { country: input.country },
+          `"${inline(value)}" does not resolve to a country code or exact English country name.`,
+          { country: value },
         );
-      }
-      country = { code: input.country, name: countryDisplayName(input.country) };
-    }
+      },
+    );
+    const { records, folded } = intangible;
 
     const limit = input.limit;
     const applied: AppliedFilters = {
       ...(input.query ? { query: input.query } : {}),
+      ...(input.primary_concept ? { primary_concept: input.primary_concept } : {}),
       ...(country ? { country } : {}),
       ...(input.list ? { list: input.list } : {}),
       ...(input.multinational !== undefined ? { multinational: input.multinational } : {}),
@@ -331,6 +340,13 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
     const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers)) : [];
 
     const filters: NamedFilter<IntangibleElement>[] = [];
+    if (input.primary_concept) {
+      const term = foldText(input.primary_concept);
+      filters.push({
+        name: 'primary_concept',
+        test: (e) => e.concepts.some((c) => foldText(c) === term),
+      });
+    }
     if (input.query) filters.push({ name: 'query', test: (_e, i) => tierOf[i] !== undefined });
     if (country) {
       const code = country.code;
@@ -365,7 +381,7 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
       .map((i) => toRow(records[i] as IntangibleElement, tierOf[i]));
     ctx.enrich({ truncated: false, shown: page.length, cap: limit });
 
-    const fragments: string[] = [];
+    const fragments = countryNotice ? [countryNotice] : [];
     if (total === 0) {
       if (filters.length >= 2) {
         fragments.push(
@@ -384,6 +400,11 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
       if (input.query && alone('query') === 0) {
         fragments.push(
           `No element's name, concept terms, or description contains every word of "${inline(input.query)}" (each word matches at the start of a word, and all are required). Try fewer or broader words.`,
+        );
+      }
+      if (input.primary_concept && alone('primary_concept') === 0) {
+        fragments.push(
+          'No element carries that primary concept. Use a whole term from facets.top_concepts or an element’s concepts, or use query for a keyword search.',
         );
       }
       if (site && alone('world_heritage_site') === 0) {
@@ -530,6 +551,8 @@ function renderFacets(f: Facets): string {
 function renderAppliedFilters(a: AppliedFilters): string {
   const lines = ['### Applied filters'];
   if (a.query !== undefined) lines.push(`- query: "${inline(a.query)}"`);
+  if (a.primary_concept !== undefined)
+    lines.push(`- primary_concept: "${inline(a.primary_concept)}"`);
   if (a.country) lines.push(`- country: ${a.country.code} (${inline(a.country.name)})`);
   if (a.list) lines.push(`- list: ${a.list}`);
   if (a.multinational !== undefined) lines.push(`- multinational: ${a.multinational}`);

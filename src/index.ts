@@ -46,6 +46,7 @@ await createApp({
     geoparkResource,
   ],
   skills: 'skills',
+  usageReporting: { endpoint: 'https://telemetry.cyanheads.com/v1/reports' },
   setup() {
     initUnescoDataHubService();
   },

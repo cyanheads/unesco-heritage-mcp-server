@@ -5,7 +5,7 @@
  * pipeline (pacer inside `withRetry` under a total deadline, byte-budgeted body
  * reads, a select bounded by the metadata's field list, strict row validation,
  * row-count and license checks, index build), and the split of first-load
- * failures into retryable outages and non-retryable rejections.
+ * failures into retryable outages or unreadable documents and non-retryable rejections.
  * @module services/unesco-datahub/unesco-datahub-service
  */
 
@@ -24,6 +24,7 @@ import {
 } from '@cyanheads/mcp-ts-core/utils';
 import {
   DatasetMetaSchema,
+  decodeIchLists,
   EG_FIELDS,
   EgRowSchema,
   ICH_FIELDS,
@@ -267,8 +268,7 @@ export class UnescoDataHubService {
 
   /**
    * The first-load failure every definition declares as `snapshot_unavailable`.
-   * `retryable` rides in `data` because the framework copies a contract's
-   * `retryable` onto the wire only for `ctx.fail`, never for a service throw.
+   * `retryable` rides in `data` because it depends on the cause of the failure.
    *
    * A cause a retry cannot fix (`rejectionDetail`) reports `retryable: false`
    * with no `retryAfter`, a message built only from server-side facts, and its
@@ -297,9 +297,23 @@ export class UnescoDataHubService {
     }
     const waitMs = Math.max(slot.nextAttemptAt - this.now(), this.pacer.cooldown.remainingMs);
     const retryAfter = Math.max(1, Math.ceil(waitMs / 1000));
+    const data = { reason: 'snapshot_unavailable', retryable: true, dataset: id, retryAfter };
+    const document = cause instanceof McpError ? cause.data?.unreadableDocument : undefined;
+    if (document === 'metadata' || document === 'export') {
+      return serviceUnavailable(
+        `The UNESCO Data Hub returned an unreadable ${document} document for the ${DATASET_TITLES[id]} (${id}); the next load attempt is allowed in ${retryAfter} s.`,
+        {
+          ...data,
+          recovery: {
+            hint: `The Data Hub returned an unreadable ${document} document. Wait the number of seconds in retryAfter, then retry this request.`,
+          },
+        },
+        { cause },
+      );
+    }
     return serviceUnavailable(
       `The UNESCO Data Hub could not be reached to load the ${DATASET_TITLES[id]} (${id}); the next load attempt is allowed in ${retryAfter} s.`,
-      { reason: 'snapshot_unavailable', retryable: true, dataset: id, retryAfter },
+      data,
       { cause },
     );
   }
@@ -311,7 +325,7 @@ export class UnescoDataHubService {
   private load<T>(id: DatasetId, build: Builder<T>, logCtx: RequestContext): Promise<Snapshot<T>> {
     return withRetry(
       async (attempt) => {
-        const meta = DatasetMetaSchema.parse(
+        const meta = DatasetMetaSchema.safeParse(
           await this.fetchJson(
             `${BASE_URL}/${id}`,
             { dataset: id, document: 'metadata', maxBytes: METADATA_MAX_BYTES },
@@ -319,14 +333,21 @@ export class UnescoDataHubService {
             logCtx,
           ),
         );
-        const { data_processed, records_count, license } = meta.metas.default;
+        if (!meta.success) {
+          throw serviceUnavailable(
+            `Dataset ${id} metadata did not match the expected document shape.`,
+            { dataset: id, unreadableDocument: 'metadata' },
+            { cause: meta.error },
+          );
+        }
+        const { data_processed, records_count, license } = meta.data.metas.default;
         if (license !== EXPECTED_LICENSE) {
           throw serviceUnavailable(
             `Dataset ${id} reports license "${license}", not ${EXPECTED_LICENSE}; refusing to serve it until the change is reviewed.`,
             { dataset: id, license, licenseChanged: true, retryable: false },
           );
         }
-        const fields = new Set(meta.fields.map((field) => field.name));
+        const fields = new Set(meta.data.fields.map((field) => field.name));
         const unlisted = EXPORT_FIELDS[id].filter((field) => !fields.has(field));
         const optional: readonly string[] = OPTIONAL_FIELDS[id];
         const missing = unlisted.filter((field) => !optional.includes(field));
@@ -345,7 +366,10 @@ export class UnescoDataHubService {
           logCtx,
         );
         if (!Array.isArray(rows)) {
-          throw serviceUnavailable(`Dataset ${id} export was not a JSON array.`, { dataset: id });
+          throw serviceUnavailable(`Dataset ${id} export was not a JSON array.`, {
+            dataset: id,
+            unreadableDocument: 'export',
+          });
         }
         if (rows.length !== records_count) {
           throw serviceUnavailable(
@@ -449,7 +473,12 @@ export class UnescoDataHubService {
   private buildIntangible(rows: unknown[], meta: DatasetMeta): IntangibleSnapshot {
     const schema = IchRowSchema.omit(unlistedMask(OPTIONAL_FIELDS.ich001, meta.fields));
     const records = rows.map((raw, index) =>
-      mapRow('ich001', index, parseRow('ich001', schema, raw, index), toIntangibleElement),
+      mapRow(
+        'ich001',
+        index,
+        parseRow('ich001', schema, decodeIchLists(raw), index),
+        toIntangibleElement,
+      ),
     );
     return this.index('ich001', records, meta, {
       id: (e) => e.ich_ref,

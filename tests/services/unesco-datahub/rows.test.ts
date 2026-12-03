@@ -1178,6 +1178,7 @@ describe('text length bounds', () => {
         'short_description_ar',
         'short_description_zh',
         'justification_en',
+        'main_image_caption_en',
       ],
       TEXT,
     ),
@@ -1398,7 +1399,9 @@ describe('toHeritageSite', () => {
   it.each(['main_image_url', 'main_image_copyright', 'main_image_author'] as const)(
     'serves no image when the export left out %s',
     (field) => {
-      const { [field]: _dropped, ...row } = WhcRowSchema.parse(whcRow());
+      const { [field]: _dropped, ...row } = WhcRowSchema.parse(
+        whcRow({ main_image_caption_en: 'A caption alone is insufficient.' }),
+      );
       expect(toHeritageSite(row).site).not.toHaveProperty('image');
     },
   );

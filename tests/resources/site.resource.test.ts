@@ -97,6 +97,21 @@ describe('unesco://site/{id_no} — record', () => {
     expect(record).not.toHaveProperty('criteria_inferred');
   });
 
+  it('includes the original multiline caption with its image credit', async () => {
+    const caption = 'Specimen  at rest.\nScale: 11 cm.';
+    useHub({
+      rows: { whc001: [whcRow({ main_image_caption_en: caption })] },
+    });
+    expect(await read('unesco://site/900')).toMatchObject({
+      image: {
+        url: 'https://whc.unesco.org/document/900',
+        caption,
+        copyright: 'Synthetic Photo Agency',
+        author: 'A. Tester',
+      },
+    });
+  });
+
   it('returns the English description and none of the translations a site carries', async () => {
     const record = await read('unesco://site/101');
     expect(record).toMatchObject({ description: 'A synthetic walled town used as test data.' });
