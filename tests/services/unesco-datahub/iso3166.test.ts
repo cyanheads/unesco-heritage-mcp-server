@@ -84,6 +84,43 @@ describe('normalizeCountry', () => {
 
 describe('resolveCountryName', () => {
   it.each([
+    ['Bosnia & Herzegovina', 'BA'],
+    ['Bosnia Herzegovina', 'BA'],
+    ['St. Kitts & Nevis', 'KN'],
+    ['Côte d’Ivoire', 'CI'],
+    ['Republic of the Congo', 'CG'],
+    ['Republic of', undefined],
+    ['Jerusalem (Site proposed by Jordan)', undefined],
+  ])('keeps the existing interpretation of %j', (name, code) => {
+    expect(resolveCountryName(name)).toBe(code);
+  });
+
+  it.each([
+    ['Bosnia and Herzegovina', 'BA'],
+    ['St Kitts and Nevis', 'KN'],
+    [' SAINT-kítts & NEVIS ', 'KN'],
+    ['Saint Kitts and Nevis', 'KN'],
+    ['Saint Lucia', 'LC'],
+    ['Saint Vincent and the Grenadines', 'VC'],
+    ['São Tomé and Príncipe', 'ST'],
+    ['Viet Nam', 'VN'],
+    ['China', 'CN'],
+    ['China mainland', 'CN'],
+    ['Myanmar', 'MM'],
+    ['Russian Federation', 'RU'],
+    ['United States of America', 'US'],
+    ['United Kingdom of Great Britain and Northern Ireland', 'GB'],
+    ['United Kingdom of Great Britain & Northern Ireland', 'GB'],
+    ['French Southern & Antarctic Lands', 'TF'],
+    ['Democratic Republic of the Congo', 'CD'],
+    ['Republic of Korea', 'KR'],
+    ['Democratic People’s Republic of Korea', 'KP'],
+    ['Hong Kong SAR China', 'HK'],
+    ['Hong Kong', 'HK'],
+    ['Saint', undefined],
+    ['United', undefined],
+    ['Bosnia or Herzegovina', undefined],
+    ['Saint Kitts and', undefined],
     ['Guinea', 'GN'],
     ['Niger', 'NE'],
     ['Nigeria', 'NG'],

@@ -27,11 +27,18 @@ import {
   isBlank,
   limitInput,
   MAX_QUERY_WORDS,
+  matchInput,
   nearInput,
   queryInput,
   regionInput,
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
+import {
+  appliedKeyword,
+  keywordFields,
+  keywordMiss,
+  renderKeyword,
+} from '@/mcp-server/shared/keyword.js';
 import { inline, quote } from '@/mcp-server/shared/markdown.js';
 import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
@@ -46,6 +53,7 @@ import {
   fingerprint,
   foldTier,
   haversineKm,
+  type MatchMode,
   makeCursor,
   matchTier,
   type NamedFilter,
@@ -235,7 +243,7 @@ type Facets = z.infer<typeof FacetsSchema>;
 
 const AppliedFiltersSchema = z
   .object({
-    query: z.string().optional().describe('Keyword query as given.'),
+    ...keywordFields,
     country: z
       .object({
         code: z.string().describe('ISO 3166-1 alpha-2 code the country input resolved to.'),
@@ -271,12 +279,13 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 export const searchSitesTool = tool('unesco_search_sites', {
   title: 'Search World Heritage sites',
   description:
-    "Search the UNESCO World Heritage List by keyword, country, category (Cultural, Natural, Mixed), region, inscription criteria (i)–(x), inscription year range, Danger-list status, transboundary status, or distance from a point. Every keyword must appear at the start of a word in a site's name (any of six languages), component names, description, or statement of Outstanding Universal Value; name matches rank first, then component matches, which list the components that matched. A country is a code or exact English name and matches every site it shares, transboundary sites included. Set in_danger to true for the List of World Heritage in Danger; the data records the year of each site's current Danger-list entry but no threat factors. Criterion (vi) is inferred from each site's statement of Outstanding Universal Value and marked as inferred. Results page with next_cursor and carry facet counts over the whole match.",
+    "Search the UNESCO World Heritage List by keyword, country, category (Cultural, Natural, Mixed), region, inscription criteria (i)–(x), inscription year range, Danger-list status, transboundary status, or distance from a point. Keywords match word prefixes by default. Set match to word for whole words. Terms containing CJK characters always match substrings. All keywords must match somewhere in a site's name (any of six languages), component names, description, or statement of Outstanding Universal Value; name matches rank first, then component matches, which list the components that matched. A country is a code or exact English name and matches every site it shares, transboundary sites included. Set in_danger to true for the List of World Heritage in Danger; the data records the year of each site's current Danger-list entry but no threat factors. Criterion (vi) is inferred from each site's statement of Outstanding Universal Value and marked as inferred. Results page with next_cursor and carry facet counts over the whole match.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     query: queryInput(
-      `Keywords; every word must match the start of a word in a site's name (any of six languages), component names, description, or statement of Outstanding Universal Value. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching.`,
+      `Every keyword must match somewhere in a site's name (any of six languages), component names, description, or statement of Outstanding Universal Value. The match option controls word boundaries. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching.`,
     ),
+    match: matchInput,
     country: countryInput(
       'ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches every site the country takes part in, transboundary sites included. For partial or unresolved names, use unesco_list_reference (topic countries).',
     ),
@@ -440,7 +449,7 @@ export const searchSitesTool = tool('unesco_search_sites', {
       : undefined;
     const limit = input.limit;
     const applied: AppliedFilters = {
-      ...(input.query ? { query: input.query } : {}),
+      ...appliedKeyword(input),
       ...(country ? { country } : {}),
       ...(input.category ? { category: input.category } : {}),
       ...(input.region ? { region: input.region } : {}),
@@ -472,7 +481,7 @@ export const searchSitesTool = tool('unesco_search_sites', {
     ctx.enrich({ sources: [sourceOf(heritage)], applied_filters: applied });
 
     const words = input.query ? queryWords(input.query) : [];
-    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers)) : [];
+    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers, applied.match)) : [];
     const near = input.near;
     const nearest = near ? records.map((s) => nearestPoint(s, near.latitude, near.longitude)) : [];
     const distanceOf = nearest.map((n) => n?.km);
@@ -524,7 +533,9 @@ export const searchSitesTool = tool('unesco_search_sites', {
       return toRow(
         site,
         tierOf[i],
-        input.query ? matchedComponents(site, words, folded[i] as readonly string[]) : undefined,
+        input.query
+          ? matchedComponents(site, words, folded[i] as readonly string[], applied.match)
+          : undefined,
         near && point ? displayDistanceKm(point.km, near.radius_km) : undefined,
         point?.component,
         input.include_description,
@@ -550,7 +561,11 @@ export const searchSitesTool = tool('unesco_search_sites', {
       }
       if (input.query && alone('query') === 0) {
         fragments.push(
-          `No site's name, component names, description, or statement of Outstanding Universal Value contains every word of "${inline(input.query)}" (each word matches at the start of a word, and all are required). Try fewer or broader words.`,
+          keywordMiss(
+            input.query,
+            applied.match,
+            "site's name, component names, description, or statement of Outstanding Universal Value",
+          ),
         );
       }
       if (near && alone('near') === 0) {
@@ -712,14 +727,15 @@ function matchedComponents(
   site: HeritageSite,
   words: readonly string[],
   tiers: readonly string[],
+  mode: MatchMode | undefined,
 ): { listed: NonNullable<SiteRowT['matched_components']>; total: number } | undefined {
-  const firsts = wordTiers(words, tiers);
+  const firsts = wordTiers(words, tiers, mode);
   const componentWords = words.filter((_, k) => firsts?.[k] === COMPONENT_TIER);
   if (componentWords.length === 0) return;
   const hits = site.components.flatMap(({ ref, name, latitude, longitude }, index) => {
     if (!name) return [];
     const folded = foldTier(name);
-    const count = componentWords.filter((word) => wordMatches(word, folded)).length;
+    const count = componentWords.filter((word) => wordMatches(word, folded, mode)).length;
     return count > 0 ? [{ component: { ref, name, latitude, longitude }, count, index }] : [];
   });
   hits.sort((a, b) => b.count - a.count || a.index - b.index);
@@ -846,8 +862,7 @@ function renderFacets(f: Facets): string {
 }
 
 function renderAppliedFilters(a: AppliedFilters): string {
-  const lines = ['### Applied filters'];
-  if (a.query !== undefined) lines.push(`- query: "${inline(a.query)}"`);
+  const lines = ['### Applied filters', ...renderKeyword(a)];
   if (a.country) lines.push(`- country: ${a.country.code} (${inline(a.country.name)})`);
   if (a.category) lines.push(`- category: ${a.category}`);
   if (a.region) lines.push(`- region: ${a.region}`);

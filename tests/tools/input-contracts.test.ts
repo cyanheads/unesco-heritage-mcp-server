@@ -257,6 +257,8 @@ describe('exact country names', () => {
     for (const [country, code, name] of [
       ['Italy', 'IT', 'Italy'],
       ['Holland', 'NL', 'Netherlands'],
+      ['Viet Nam', 'VN', 'Vietnam'],
+      ['Bosnia and Herzegovina', 'BA', 'Bosnia & Herzegovina'],
       ['Turkey', 'TR', 'Türkiye'],
     ]) {
       const named = await runToolContract(tool, { country, limit: 1 } as never);
@@ -285,6 +287,41 @@ describe('exact country names', () => {
       expect(hub.calls).toEqual([]);
     },
   );
+
+  it('continues a whole-word search from the printed country name to its code', async () => {
+    const states = { states_names: ['Viet Nam'], iso_codes: ['VN'] };
+    useHub({
+      rows: {
+        whc001: [
+          whcRow({ ...states, id_no: '201', name_en: 'Tea hills' }),
+          whcRow({ ...states, id_no: '202', name_en: 'Tea plains' }),
+          whcRow({ ...states, id_no: '203', name_en: 'Teaching hall' }),
+          whcRow({ id_no: '204', name_en: 'Tea valley' }),
+        ],
+      },
+    });
+    const query = { query: 'téa', match: 'word', limit: 1 } as const;
+    const first = await runToolContract(searchSitesTool, { ...query, country: 'Viet Nam' });
+    const page = structured<SearchResult>(first);
+    expect(page).toMatchObject({
+      totalCount: 2,
+      sites: [{ id_no: '201', states: ['Viet Nam'] }],
+      facets: { top_countries: [{ code: 'VN', count: 2 }] },
+      applied_filters: { country: { code: 'VN' }, match: 'word' },
+    });
+    expect(allText(first)).toContain('Resolved country to VN (Vietnam).');
+    expect(allText(first)).toContain('- match: word');
+    expect(allText(first)).toContain('Tea hills');
+    expect(page.next_cursor).toBeDefined();
+    const second = await runToolContract(searchSitesTool, {
+      ...query,
+      country: 'VNM',
+      cursor: page.next_cursor,
+    });
+    expect(structured(second)).toMatchObject({ sites: [{ id_no: '202' }], truncated: false });
+    expect(allText(second)).toContain('Tea plains');
+    expect(allText(second)).not.toContain('Resolved country');
+  });
 
   it('preserves the name notice through pagination and a cursor past the last page', async () => {
     const rows = ['201', '202', '203'].map((id_no) =>

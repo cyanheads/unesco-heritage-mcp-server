@@ -4,7 +4,7 @@ description: Gates and chains for the unesco_* tools over UNESCO's World Heritag
 license: Apache-2.0
 metadata:
   author: cyanheads
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 ## Scope
@@ -24,7 +24,7 @@ The server does not geocode. `near` takes coordinates.
 | `ich_ref` (an `ich.unesco.org` element page URL also works) | unesco_search_intangible_heritage | unesco_get_intangible_heritage_element |
 | `mab_id` | unesco_search_biosphere_reserves | unesco_get_biosphere_reserve. A transboundary reserve has one per participating country |
 | `ugg_id` (`EUFR10`) | unesco_search_geoparks | unesco_get_geopark |
-| Country | An ISO alpha-2 or alpha-3 code, exact English name, or common alias. For partial or unresolved names use unesco_list_reference topic `countries` with the name as `filter` | every `country` input |
+| Country | An ISO alpha-2 or alpha-3 code, exact English name such as `Viet Nam`, or common alias. For partial or ambiguous names such as `Congo` or `Korea`, use unesco_list_reference topic `countries` with the name as `filter` and choose the intended code | every `country` input |
 
 ## Gates
 
@@ -36,7 +36,7 @@ Once you have verified the component, describe it as part of its site ("componen
 **`matched_in` reports the deepest tier needed for a property match.** Different components can supply different words. Before naming a landmark or giving its coordinates, verify that a single component matches the requested identity and location. Read the component list in unesco_get_site when the search row is incomplete or ambiguous.
 A `description` or `justification` hit (the statement of Outstanding Universal Value) only means the words appear in UNESCO's prose, so a site that merely mentions them ranks there. Confirm such a hit with the get tool before naming it as the answer. `sort: relevance` orders `name`, then `component`, then `description`, then `justification`.
 
-**Keywords are literal word prefixes, all required.** Each query word must be the start of a word in the searched fields, so use the shortest form: `temple` finds "temples", but `temples` misses "temple". Every added word can only narrow the match, so drop filler words and narrow with `country`, `region`, or the other filters instead. Site names also match in French, Spanish, Russian, Arabic, and Chinese; element names in English and French.
+**Use whole words for short topics.** With `query: "tea"`, prefix matching also finds “teach” and “team”. Set `match: "word"` to exclude those hits. Keep the default for word families such as “temple” and “temples”. In either mode, every word is required and words containing CJK characters match substrings. Drop filler words and narrow with `country`, `region`, or another filter. Site names also match in French, Spanish, Russian, Arabic and Chinese. Element names match in English and French. Repeat the mode and filters when paging.
 
 **`near` needs coordinates you bring or a record supplies.** Get a place's coordinates from a geocoder or from a UNESCO record. Send `latitude` and `longitude`, with optional `radius_km`. A serial site has no `latitude`/`longitude` of its own (its row's `components_total` is above 1), so take a component's point from unesco_get_site or from a row's `nearest_component`. Every biosphere reserve and geopark has one point. Intangible heritage elements have no coordinates and never match `near`; reach them by country, keyword, or a linked site.
 

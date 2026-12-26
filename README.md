@@ -7,7 +7,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-0.3.2-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/unesco-heritage-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.4.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/unesco-heritage-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/unesco-heritage-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.0.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4-blueviolet.svg?style=flat-square)](https://bun.sh/)
+[![Version](https://img.shields.io/badge/Version-0.3.2-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/unesco-heritage-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.6.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/unesco-heritage-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/unesco-heritage-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.1.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4-blueviolet.svg?style=flat-square)](https://bun.sh/)
 
 </div>
 
@@ -60,7 +60,7 @@ Each resource mirrors a get tool. The server also serves its `unesco-heritage-gu
 
 ### `unesco_search_sites` <sub>tool</sub>
 
-- Filters: `query` (site names in six languages, component names, description, and statement of Outstanding Universal Value), `country` (ISO code, exact English name, or common alias), `category`, `region`, `criteria` (every listed criterion required), `in_danger`, `transboundary`, `inscribed_from` / `inscribed_to`, and `near` (`latitude`, `longitude`, `radius_km` up to 5000, default 100), which matches a site through its representative point or any of its components
+- Filters: `query` (site names in six languages, component names, description, and statement of Outstanding Universal Value), `match`, `country` (ISO code, exact English name, or common alias), `category`, `region`, `criteria` (every listed criterion required), `in_danger`, `transboundary`, `inscribed_from` / `inscribed_to`, and `near` (`latitude`, `longitude`, `radius_km` up to 5000, default 100), which matches a site through its representative point or any of its components
 - Up to 10,000 sites per page (default 20), continued with `next_cursor`; `sort` takes `relevance`, `name`, `inscribed_newest`, `inscribed_oldest`, `area_largest`, `danger_listed_newest`, or `distance`; `include_description: false` leaves row descriptions out
 - `in_danger: true` is the List of World Heritage in Danger; `totalCount` and `facets` (category, region, Danger status, criteria, top 10 countries) cover the whole match; rows carry `matched_in` when `query` is set (`name`, `component`, `description`, or `justification`, in rank order) and, when a query word the site's own names lack matched component names, up to 10 `matched_components` with `matched_components_total`; and with `near`, `distance_km` to the nearest of the site's points (with `nearest_component` when a component is nearer); every row carries `components_total` (UNESCO's component count; a serial site has no `latitude`/`longitude` of its own)
 
@@ -77,7 +77,7 @@ Each resource mirrors a get tool. The server also serves its `unesco-heritage-gu
 
 ### `unesco_search_intangible_heritage` <sub>tool</sub>
 
-- Filters: `query`, `primary_concept` (whole primary term), `country`, `list` (Representative List, Urgent Safeguarding List, Register of Good Safeguarding Practices; `RL` / `USL` / `Art18` accepted), `multinational`, `world_heritage_site` (an `id_no`), and `inscribed_from` / `inscribed_to`
+- Filters: `query`, `primary_concept` (whole primary term), `match`, `country`, `list` (Representative List, Urgent Safeguarding List, Register of Good Safeguarding Practices; `RL` / `USL` / `Art18` accepted), `multinational`, `world_heritage_site` (an `id_no`), and `inscribed_from` / `inscribed_to`
 - Up to 10,000 elements per page (default 20), continued with `next_cursor`; rows omit the description and carry primary `concepts` and linked `world_heritage_sites`
 - `facets` cover list, multinational status, the top 10 countries, and the top 10 concept terms
 
@@ -93,7 +93,7 @@ Each resource mirrors a get tool. The server also serves its `unesco-heritage-gu
 
 ### `unesco_search_biosphere_reserves` <sub>tool</sub>
 
-- Filters: `query` (name, introduction, and ecological or socio-economic text; there is no biome field, so search habitat words), `country`, `region`, `regional_network` (name or acronym), `transboundary`, `sids`, `designated_from` / `designated_to`, `reviewed_from` / `reviewed_to` (inclusive bounds on the year of a reserve's latest periodic review; a reserve with no review never matches), `reviewed` (`true` keeps reserves with a recorded review, `false` those with none; `false` with a bound fails as `review_filter_conflict`), and `near`
+- Filters: `query` (name, introduction, and ecological or socio-economic text; there is no biome field, so search habitat words), `match`, `country`, `region`, `regional_network` (name or acronym), `transboundary`, `sids`, `designated_from` / `designated_to`, `reviewed_from` / `reviewed_to` (inclusive bounds on the year of a reserve's latest periodic review; a reserve with no review never matches), `reviewed` (`true` keeps reserves with a recorded review, `false` those with none; `false` with a bound fails as `review_filter_conflict`), and `near`
 - Up to 10,000 reserves per page (default 20), continued with `next_cursor`; `sort` takes `relevance`, `name`, `designated_newest`, `designated_oldest`, `area_largest`, or `distance`; `include_description: false` leaves row introductions out
 - A transboundary reserve appears once per participating country, each with its own `mab_id`; rows carry `last_periodic_review_year` (the highest review year, absent when none is recorded); `facets` cover region, regional network, transboundary and SIDS status, and the top 10 countries
 
@@ -109,7 +109,7 @@ Each resource mirrors a get tool. The server also serves its `unesco-heritage-gu
 
 ### `unesco_search_geoparks` <sub>tool</sub>
 
-- Filters: `query` (name, introduction, description, and community account; search landform words such as volcanic or karst), `country`, `transnational`, `designated_from` / `designated_to`, and `near`, measured to each geopark's one point
+- Filters: `query` (name, introduction, description, and community account; search landform words such as volcanic or karst), `match`, `country`, `transnational`, `designated_from` / `designated_to`, and `near`, measured to each geopark's one point
 - Up to 10,000 geoparks per page (default 20), continued with `next_cursor`; `sort` takes `relevance`, `name`, `designated_newest`, `designated_oldest`, `area_largest`, or `distance`; `include_description: false` leaves row introductions out
 - A transnational geopark is one row listing each of its countries; `facets` cover transnational status and the top 10 countries; a year bound whose range starts at or before 2015 adds a `notice` that geoparks recognized before the designation existed are dated 2015
 
@@ -162,14 +162,15 @@ UNESCO-specific:
 - Datasets `whc001` (World Heritage List), `ich001` (Intangible Heritage List), `mab001` (Man and the Biosphere Programme), and `eg0001` (UNESCO Global Geoparks) each load on first use as an in-memory snapshot (two upstream requests) and refresh every 24 hours; searching, facets, and distance run locally, and a failed refresh keeps serving the previous snapshot
 - Upstream traffic is paced at two concurrent requests and at most 200 a day, with a cooldown after a 429 that honors `Retry-After`
 - Criterion (vi), which UNESCO's criteria fields omit, is inferred from each site's statement of Outstanding Universal Value and marked as inferred wherever it appears
-- Country inputs accept ISO 3166-1 alpha-2 or alpha-3 codes, exact English names, and common aliases such as Holland. Name matches ignore case, accents, and punctuation and report the resolved code. Use `unesco_list_reference` for partial or unresolved names. A country matches every designation it shares.
+- Country inputs accept ISO 3166-1 alpha-2 or alpha-3 codes, exact English names such as `Viet Nam` and `Bosnia and Herzegovina`, and common aliases such as Holland. Name matches ignore case, accents and punctuation and report the resolved code. Use `unesco_list_reference` for partial or ambiguous names such as `Congo`. A country matches every designation it shares.
 - `id_no`, `ich_ref`, and `world_heritage_site` accept positive integers, padded digit strings, and their corresponding UNESCO page URLs. The tools normalize them to digit strings without leading zeros.
 
 Agent-friendly output:
 
 - Attribution on every response: `sources` names each dataset with its `data_as_of` date, license, and credit line
 - Search results report the whole match: `totalCount`, `facets`, and an `applied_filters` echo of the filters and sort the server ran
-- Keyword matching is word-prefix with every word required (up to 16 distinct words), and `matched_in` says which field tier matched; site searches also match component names, so a landmark that is part of a serial site finds that site and the components that matched; a zero-hit `notice` names the filter whose removal would match the most records
+- All four searches match word prefixes by default. Use `{"query":"tea","match":"word"}` to exclude “teach” and “team”. Both modes require every word (up to 16 distinct words) and match words containing CJK characters as substrings. Repeat the mode and filters with each cursor.
+- `matched_in` identifies the deepest field tier needed for a match. Different components can supply different words, so check the component names before identifying a landmark. When dropping one filter would produce matches, the zero-hit notice suggests the filter that would recover the most records.
 - Typed errors (`unknown_country`, `invalid_year_range`, `review_filter_conflict`, `sort_needs_input`, `cursor_mismatch`, `invalid_cursor`, `*_not_found`, `snapshot_unavailable`) carry a recovery hint naming the next call; `snapshot_unavailable` is `retryable` with `retryAfter` when the Data Hub is unreachable, and not retryable when it rejects the request or serves data the server cannot use
 
 ## Data and licensing

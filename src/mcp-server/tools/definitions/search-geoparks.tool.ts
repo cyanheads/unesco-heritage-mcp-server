@@ -24,10 +24,17 @@ import {
   includeDescriptionInput,
   limitInput,
   MAX_QUERY_WORDS,
+  matchInput,
   nearInput,
   queryInput,
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
+import {
+  appliedKeyword,
+  keywordFields,
+  keywordMiss,
+  renderKeyword,
+} from '@/mcp-server/shared/keyword.js';
 import { inline, quote } from '@/mcp-server/shared/markdown.js';
 import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
@@ -141,7 +148,7 @@ type Facets = z.infer<typeof FacetsSchema>;
 
 const AppliedFiltersSchema = z
   .object({
-    query: z.string().optional().describe('Keyword query as given.'),
+    ...keywordFields,
     country: z
       .object({
         code: z.string().describe('ISO 3166-1 alpha-2 code the country input resolved to.'),
@@ -169,12 +176,13 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 
 export const searchGeoparksTool = tool('unesco_search_geoparks', {
   title: 'Search UNESCO Global Geoparks',
-  description: `Search UNESCO Global Geoparks by keyword, country, designation year range, transnational status, or distance from a point. Every keyword must appear at the start of a word in the geopark's name, introduction, description, or account of how it sustains local communities, and name matches rank first. A country is a code or exact English name and matches every geopark it takes part in, transnational geoparks included. Geoparks UNESCO recognized before the Global Geopark label existed are dated ${LABEL_YEAR}, the year it was created. Results page with next_cursor and carry facet counts over the whole match.`,
+  description: `Search UNESCO Global Geoparks by keyword, country, designation year range, transnational status, or distance from a point. Keywords match word prefixes by default. Set match to word for whole words. Terms containing CJK characters always match substrings. All keywords must match somewhere in the geopark's name, introduction, description, or account of how it sustains local communities, and name matches rank first. A country is a code or exact English name and matches every geopark it takes part in, transnational geoparks included. Geoparks UNESCO recognized before the Global Geopark label existed are dated ${LABEL_YEAR}, the year it was created. Results page with next_cursor and carry facet counts over the whole match.`,
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     query: queryInput(
-      `Keywords; every word must match the start of a word in the geopark's name, introduction, description, or account of sustaining local communities. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching. For a landform, use a word such as volcanic, karst, or fossil.`,
+      `Every keyword must match somewhere in the geopark's name, introduction, description, or account of sustaining local communities. The match option controls word boundaries. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching. For a landform, use a word such as volcanic, karst, or fossil.`,
     ),
+    match: matchInput,
     country: countryInput(
       'ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches every geopark the country takes part in, transnational geoparks included. For partial or unresolved names, use unesco_list_reference (topic countries).',
     ),
@@ -305,7 +313,7 @@ export const searchGeoparksTool = tool('unesco_search_geoparks', {
 
     const limit = input.limit;
     const applied: AppliedFilters = {
-      ...(input.query ? { query: input.query } : {}),
+      ...appliedKeyword(input),
       ...(country ? { country } : {}),
       ...(input.transnational !== undefined ? { transnational: input.transnational } : {}),
       ...(input.designated_from !== undefined ? { designated_from: input.designated_from } : {}),
@@ -333,7 +341,7 @@ export const searchGeoparksTool = tool('unesco_search_geoparks', {
     ctx.enrich({ sources: [sourceOf(geoparks)], applied_filters: applied });
 
     const words = input.query ? queryWords(input.query) : [];
-    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers)) : [];
+    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers, applied.match)) : [];
     const near = input.near;
     const distanceOf = near
       ? records.map((g) => haversineKm(near.latitude, near.longitude, g.latitude, g.longitude))
@@ -396,7 +404,11 @@ export const searchGeoparksTool = tool('unesco_search_geoparks', {
       }
       if (input.query && alone('query') === 0) {
         fragments.push(
-          `No geopark's name, introduction, description, or account of sustaining local communities contains every word of "${inline(input.query)}" (each word matches at the start of a word, and all are required). Try fewer or broader words.`,
+          keywordMiss(
+            input.query,
+            applied.match,
+            "geopark's name, introduction, description, or account of sustaining local communities",
+          ),
         );
       }
       if (near && alone('near') === 0) {
@@ -536,8 +548,7 @@ function renderFacets(f: Facets): string {
 }
 
 function renderAppliedFilters(a: AppliedFilters): string {
-  const lines = ['### Applied filters'];
-  if (a.query !== undefined) lines.push(`- query: "${inline(a.query)}"`);
+  const lines = ['### Applied filters', ...renderKeyword(a)];
   if (a.country) lines.push(`- country: ${a.country.code} (${inline(a.country.name)})`);
   if (a.transnational !== undefined) lines.push(`- transnational: ${a.transnational}`);
   if (a.designated_from !== undefined) lines.push(`- designated_from: ${a.designated_from}`);

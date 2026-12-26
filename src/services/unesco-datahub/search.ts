@@ -1,6 +1,6 @@
 /**
  * @fileoverview Pure search helpers over snapshot records, shared by the four
- * search tools and the reference `filter`: text folding, word-prefix and CJK
+ * search tools and the reference `filter`: text folding, prefix, word and CJK
  * matching with cumulative field tiers, named filters and the single-removal
  * probe, facet counting, haversine distance and its display rounding, sort
  * comparators with id tie-breaks, and the cursor fingerprint.
@@ -47,13 +47,20 @@ export function queryWords(query: string): string[] {
   return [...new Set(foldText(query).split(' ').filter(Boolean))];
 }
 
-/**
- * Whether one folded query word matches a folded tier string: a prefix of any
- * word in it, or — for a word containing CJK characters, which has no word
- * breaks — a substring anywhere in it.
- */
-export function wordMatches(word: string, tier: string): boolean {
-  return CJK.test(word) ? tier.includes(word) : tier.includes(` ${word}`);
+/** Keyword boundaries for non-CJK query words. */
+export const MATCH_MODES = ['prefix', 'word'] as const;
+export type MatchMode = (typeof MATCH_MODES)[number];
+
+/** Folded words containing CJK characters match anywhere in both modes. */
+export function containsCjk(word: string): boolean {
+  return CJK.test(word);
+}
+
+/** Folded tiers have a leading space but no trailing space. CJK words need no boundaries. */
+export function wordMatches(word: string, tier: string, mode: MatchMode = 'prefix'): boolean {
+  if (containsCjk(word)) return tier.includes(word);
+  if (mode === 'word') return tier.endsWith(` ${word}`) || tier.includes(` ${word} `);
+  return tier.includes(` ${word}`);
 }
 
 /**
@@ -63,10 +70,11 @@ export function wordMatches(word: string, tier: string): boolean {
 export function wordTiers(
   words: readonly string[],
   tiers: readonly string[],
+  mode: MatchMode = 'prefix',
 ): number[] | undefined {
   const firsts: number[] = [];
   for (const word of words) {
-    const first = tiers.findIndex((tier) => wordMatches(word, tier));
+    const first = tiers.findIndex((tier) => wordMatches(word, tier, mode));
     if (first === -1) return;
     firsts.push(first);
   }
@@ -78,8 +86,12 @@ export function wordTiers(
  * accumulating: tier k covers the fields of tiers 0…k. Undefined when some word
  * matches no tier at all.
  */
-export function matchTier(words: readonly string[], tiers: readonly string[]): number | undefined {
-  const firsts = wordTiers(words, tiers);
+export function matchTier(
+  words: readonly string[],
+  tiers: readonly string[],
+  mode: MatchMode = 'prefix',
+): number | undefined {
+  const firsts = wordTiers(words, tiers, mode);
   return firsts && Math.max(0, ...firsts);
 }
 

@@ -1,6 +1,6 @@
 # unesco-heritage-mcp-server - Directory Structure
 
-Generated on: 2026-12-03 11:25:43
+Generated on: 2026-12-26 14:30:45
 
 ```text
 unesco-heritage-mcp-server/
@@ -154,6 +154,7 @@ unesco-heritage-mcp-server/
 │   │   │   ├── country-filter.ts
 │   │   │   ├── enrichment.ts
 │   │   │   ├── inputs.ts
+│   │   │   ├── keyword.ts
 │   │   │   └── markdown.ts
 │   │   ├── tools/
 │   │   │   └── definitions/
@@ -221,6 +222,7 @@ unesco-heritage-mcp-server/
 │   │   ├── get-intangible-heritage-element.tool.test.ts
 │   │   ├── get-site.tool.test.ts
 │   │   ├── input-contracts.test.ts
+│   │   ├── keyword.test.ts
 │   │   ├── list-reference.tool.test.ts
 │   │   ├── search-biosphere-reserves.tool.test.ts
 │   │   ├── search-geoparks.tool.test.ts
@@ -249,6 +251,7 @@ unesco-heritage-mcp-server/
 ├── server.json
 ├── tsconfig.build.json
 ├── tsconfig.json
+├── tsconfig.scripts.json
 └── vitest.config.ts
 ```
 

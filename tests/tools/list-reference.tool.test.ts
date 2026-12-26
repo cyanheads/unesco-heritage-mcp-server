@@ -1201,6 +1201,14 @@ describe('unesco_list_reference — countries filter: codes and alternate names'
     expect(out.notice).toBeUndefined();
   });
 
+  it('finds a full country name even when the dataset carries only the code', async () => {
+    useHub({ rows: { ich001: [ichRow({ countries: ['VN'] })] } });
+    const { out, text } = await list({ topic: 'countries', filter: 'Viet Nam' });
+    expect(out.countries).toMatchObject([{ code: 'VN', intangible_element_count: 1 }]);
+    expect(text).toContain('Vietnam');
+    expect(text).toContain('VN');
+  });
+
   it('keeps word-prefix matching for a short filter that is not an assigned code', async () => {
     const { out } = await list({ topic: 'countries', filter: 'ger' });
     expect(out.countries?.map((c) => c.code)).toEqual(['DE']);

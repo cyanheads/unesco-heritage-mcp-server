@@ -28,11 +28,18 @@ import {
   includeDescriptionInput,
   limitInput,
   MAX_QUERY_WORDS,
+  matchInput,
   nearInput,
   queryInput,
   regionInput,
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
+import {
+  appliedKeyword,
+  keywordFields,
+  keywordMiss,
+  renderKeyword,
+} from '@/mcp-server/shared/keyword.js';
 import { inline, quote } from '@/mcp-server/shared/markdown.js';
 import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
@@ -173,7 +180,7 @@ type Facets = z.infer<typeof FacetsSchema>;
 
 const AppliedFiltersSchema = z
   .object({
-    query: z.string().optional().describe('Keyword query as given.'),
+    ...keywordFields,
     country: z
       .object({
         code: z.string().describe('ISO 3166-1 alpha-2 code the country input resolved to.'),
@@ -213,12 +220,13 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserves', {
   title: 'Search biosphere reserves',
   description:
-    "Search the World Network of Biosphere Reserves (UNESCO Man and the Biosphere Programme) by keyword, country, region, MAB regional network, designation year range, periodic review (a year range for the latest review, or whether any review is recorded), transboundary or Small Island Developing States status, or distance from a point. Every keyword must appear at the start of a word in the reserve's name, introduction, or ecological or socio-economic description; there is no biome or ecosystem field, so an ecosystem search is a keyword search such as mangrove or alpine. A country is a code or exact English name. A transboundary reserve appears once per participating country, each with its own mab_id. Each row carries its latest periodic review year when one is recorded. Results page with next_cursor and carry facet counts over the whole match.",
+    "Search the World Network of Biosphere Reserves (UNESCO Man and the Biosphere Programme) by keyword, country, region, MAB regional network, designation year range, periodic review (a year range for the latest review, or whether any review is recorded), transboundary or Small Island Developing States status, or distance from a point. Keywords match word prefixes by default. Set match to word for whole words. Terms containing CJK characters always match substrings. All keywords must match somewhere in the reserve's name, introduction, or ecological or socio-economic description; there is no biome or ecosystem field, so an ecosystem search is a keyword search such as mangrove or alpine. A country is a code or exact English name. A transboundary reserve appears once per participating country, each with its own mab_id. Each row carries its latest periodic review year when one is recorded. Results page with next_cursor and carry facet counts over the whole match.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     query: queryInput(
-      `Keywords; every word must match the start of a word in the reserve's name, introduction, or ecological or socio-economic description. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching. For an ecosystem, use a habitat word such as mangrove, wetland, or alpine.`,
+      `Every keyword must match somewhere in the reserve's name, introduction, or ecological or socio-economic description. The match option controls word boundaries. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching. For an ecosystem, use a habitat word such as mangrove, wetland, or alpine.`,
     ),
+    match: matchInput,
     country: countryInput(
       "ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches the reserve's country; a transboundary reserve has one row per participating country. For partial or unresolved names, use unesco_list_reference (topic countries).",
     ),
@@ -395,7 +403,7 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
 
     const limit = input.limit;
     const applied: AppliedFilters = {
-      ...(input.query ? { query: input.query } : {}),
+      ...appliedKeyword(input),
       ...(country ? { country } : {}),
       ...(input.region ? { region: input.region } : {}),
       ...(input.regional_network ? { regional_network: input.regional_network } : {}),
@@ -429,7 +437,7 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
     ctx.enrich({ sources: [sourceOf(biosphere)], applied_filters: applied });
 
     const words = input.query ? queryWords(input.query) : [];
-    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers)) : [];
+    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers, applied.match)) : [];
     const near = input.near;
     const distanceOf = near
       ? records.map((r) => haversineKm(near.latitude, near.longitude, r.latitude, r.longitude))
@@ -531,7 +539,12 @@ export const searchBiosphereReservesTool = tool('unesco_search_biosphere_reserve
       }
       if (input.query && alone('query') === 0) {
         fragments.push(
-          `No reserve's name, introduction, or ecological or socio-economic description contains every word of "${inline(input.query)}". There is no ecosystem-type field, so try a single habitat word (for example mangrove, wetland, or alpine) or fewer words.`,
+          keywordMiss(
+            input.query,
+            applied.match,
+            "reserve's name, introduction, or ecological or socio-economic description",
+            'There is no ecosystem-type field, so try a single habitat word (for example mangrove, wetland, or alpine) or fewer words.',
+          ),
         );
       }
       if (near && alone('near') === 0) {
@@ -694,8 +707,7 @@ function renderFacets(f: Facets): string {
 }
 
 function renderAppliedFilters(a: AppliedFilters): string {
-  const lines = ['### Applied filters'];
-  if (a.query !== undefined) lines.push(`- query: "${inline(a.query)}"`);
+  const lines = ['### Applied filters', ...renderKeyword(a)];
   if (a.country) lines.push(`- country: ${a.country.code} (${inline(a.country.name)})`);
   if (a.region) lines.push(`- region: ${a.region}`);
   if (a.regional_network) lines.push(`- regional_network: ${a.regional_network}`);

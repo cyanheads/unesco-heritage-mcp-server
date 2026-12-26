@@ -26,10 +26,17 @@ import {
   foldToEnum,
   limitInput,
   MAX_QUERY_WORDS,
+  matchInput,
   optionalIdNoInput,
   queryInput,
   yearInput,
 } from '@/mcp-server/shared/inputs.js';
+import {
+  appliedKeyword,
+  keywordFields,
+  keywordMiss,
+  renderKeyword,
+} from '@/mcp-server/shared/keyword.js';
 import { inline } from '@/mcp-server/shared/markdown.js';
 import { countryDisplayName } from '@/services/unesco-datahub/iso3166.js';
 import {
@@ -147,7 +154,7 @@ type Facets = z.infer<typeof FacetsSchema>;
 
 const AppliedFiltersSchema = z
   .object({
-    query: z.string().optional().describe('Keyword query as given.'),
+    ...keywordFields,
     primary_concept: z.string().optional().describe('Whole primary concept term requested.'),
     country: z
       .object({
@@ -170,15 +177,16 @@ type AppliedFilters = z.infer<typeof AppliedFiltersSchema>;
 export const searchIntangibleHeritageTool = tool('unesco_search_intangible_heritage', {
   title: 'Search intangible heritage',
   description:
-    "Search UNESCO's Intangible Cultural Heritage lists — the Representative List, the Urgent Safeguarding List, and the Register of Good Safeguarding Practices — by keyword, country, list, inscription year range, multinational status, or linked World Heritage site. Every keyword must appear at the start of a word in an element's English or French name, its UNESCO concept terms, or its description, and name matches rank first. A country is a code or exact English name and matches every element it shares, multinational elements included. world_heritage_site takes a site's id_no and lists the elements UNESCO links to it. Rows omit the description; read it with unesco_get_intangible_heritage_element. Results page with next_cursor and carry facet counts over the whole match.",
+    "Search UNESCO's Intangible Cultural Heritage lists — the Representative List, the Urgent Safeguarding List, and the Register of Good Safeguarding Practices — by keyword, country, list, inscription year range, multinational status, or linked World Heritage site. Keywords match word prefixes by default. Set match to word for whole words. Terms containing CJK characters always match substrings. All keywords must match somewhere in an element's English or French name, its UNESCO concept terms, or its description, and name matches rank first. A country is a code or exact English name and matches every element it shares, multinational elements included. world_heritage_site takes a site's id_no and lists the elements UNESCO links to it. Rows omit the description; read it with unesco_get_intangible_heritage_element. Results page with next_cursor and carry facet counts over the whole match.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     primary_concept: blankAsUnset(z.string().trim().max(2000).optional()).describe(
       'Whole primary concept term from facets.top_concepts[].term or elements[].concepts. Case and accents are ignored. Use query for broader keyword matches, including secondary concepts.',
     ),
     query: queryInput(
-      `Keywords; every word must match the start of a word in an element's English or French name, its UNESCO concept terms, or its description. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching.`,
+      `Every keyword must match somewhere in an element's English or French name, its UNESCO concept terms, or its description. The match option controls word boundaries. Case, accents, and punctuation are ignored, so the query must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words; no phrases, operators, or fuzzy matching.`,
     ),
+    match: matchInput,
     country: countryInput(
       'ISO 3166-1 alpha-2 or alpha-3 code (FR, FRA), exact English country name, or common alias. Matches every element the country shares, multinational elements included. For partial or unresolved names, use unesco_list_reference (topic countries).',
     ),
@@ -308,7 +316,7 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
 
     const limit = input.limit;
     const applied: AppliedFilters = {
-      ...(input.query ? { query: input.query } : {}),
+      ...appliedKeyword(input),
       ...(input.primary_concept ? { primary_concept: input.primary_concept } : {}),
       ...(country ? { country } : {}),
       ...(input.list ? { list: input.list } : {}),
@@ -337,7 +345,7 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
     ctx.enrich({ sources: [sourceOf(intangible)], applied_filters: applied });
 
     const words = input.query ? queryWords(input.query) : [];
-    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers)) : [];
+    const tierOf = input.query ? folded.map((tiers) => matchTier(words, tiers, applied.match)) : [];
 
     const filters: NamedFilter<IntangibleElement>[] = [];
     if (input.primary_concept) {
@@ -399,7 +407,7 @@ export const searchIntangibleHeritageTool = tool('unesco_search_intangible_herit
       }
       if (input.query && alone('query') === 0) {
         fragments.push(
-          `No element's name, concept terms, or description contains every word of "${inline(input.query)}" (each word matches at the start of a word, and all are required). Try fewer or broader words.`,
+          keywordMiss(input.query, applied.match, "element's name, concept terms, or description"),
         );
       }
       if (input.primary_concept && alone('primary_concept') === 0) {
@@ -549,8 +557,7 @@ function renderFacets(f: Facets): string {
 }
 
 function renderAppliedFilters(a: AppliedFilters): string {
-  const lines = ['### Applied filters'];
-  if (a.query !== undefined) lines.push(`- query: "${inline(a.query)}"`);
+  const lines = ['### Applied filters', ...renderKeyword(a)];
   if (a.primary_concept !== undefined)
     lines.push(`- primary_concept: "${inline(a.primary_concept)}"`);
   if (a.country) lines.push(`- country: ${a.country.code} (${inline(a.country.name)})`);

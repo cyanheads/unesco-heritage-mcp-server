@@ -10,7 +10,7 @@
 
 import { z } from '@cyanheads/mcp-ts-core';
 import { normalizeCountry } from '@/services/unesco-datahub/iso3166.js';
-import { queryWords } from '@/services/unesco-datahub/search.js';
+import { MATCH_MODES, queryWords } from '@/services/unesco-datahub/search.js';
 import { REGION_CODES, REGIONS } from '@/services/unesco-datahub/vocabulary.js';
 
 /** True for a string that is empty after trimming — what form clients send for "unset". */
@@ -76,7 +76,7 @@ export function yearInput(description: string) {
 export const MAX_QUERY_WORDS = 16;
 
 /**
- * A keyword query or filter (word-prefix AND matching). A non-blank value must
+ * A keyword query or filter (all words required). A non-blank value must
  * hold at least one letter or digit: one that folds to no words would match
  * nothing (search) or everything (filter), so it is rejected, never read as unset.
  * It may hold at most {@link MAX_QUERY_WORDS} distinct words after folding:
@@ -98,6 +98,14 @@ export function queryInput(description: string, maxLength = 200) {
       .optional(),
   ).describe(description);
 }
+
+/** Applies only to search queries. Reference filters always use prefixes. */
+export const matchInput = blankAsUnset(
+  z.enum(MATCH_MODES).optional(),
+  foldToEnum(MATCH_MODES),
+).describe(
+  'How each query word matches. prefix (default) accepts word starts, so tea finds teach. word requires a whole word. Words containing CJK characters match substrings in both modes. Ignored without query.',
+);
 
 /**
  * The one bound every output budget (`limit`, `max_components`) shares: a value

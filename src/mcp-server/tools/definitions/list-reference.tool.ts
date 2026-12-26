@@ -18,6 +18,7 @@ import {
   countryDisplayName,
   isAssignedAlpha2,
   normalizeCountry,
+  resolveCountryName,
 } from '@/services/unesco-datahub/iso3166.js';
 import { compareText, matchesAllWords } from '@/services/unesco-datahub/search.js';
 import type {
@@ -245,7 +246,7 @@ export const listReferenceTool = tool('unesco_list_reference', {
         'What to list. criteria: the ten inscription criteria (i)–(x) with meanings and site counts, the values of the criteria input of unesco_search_sites. countries: every country with its ISO alpha-2 and alpha-3 codes and counts per dataset, the values of every country input. regions: the five UNESCO regions with codes, the values of the region inputs. intangible_lists: the three intangible heritage lists with acronyms, the values of the list input of unesco_search_intangible_heritage. biosphere_networks: the MAB regional networks with acronyms, the values of the regional_network input of unesco_search_biosphere_reserves. datasets: each dataset with whether it loaded, its record count, data date, license, attribution, and coverage notes.',
       ),
     filter: queryInput(
-      `Keep only entries whose name or code (a criterion's meaning, a dataset's title) contains every word of this text, each word matching at the start of a word. Case, accents, and punctuation are ignored, so the filter must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words. For example, a country name finds its ISO code. For countries, a two- or three-letter ISO code (or UK) keeps exactly that country, as the country inputs read it, and common former or everyday names such as Turkey, Swaziland, or Holland match too.`,
+      `Keep only entries whose name or code (a criterion's meaning, a dataset's title) contains every word of this text, each word matching at the start of a word. Case, accents, and punctuation are ignored, so the filter must contain at least one letter or digit and at most ${MAX_QUERY_WORDS} distinct words. For example, a country name finds its ISO code. For countries, a two- or three-letter ISO code (or UK) keeps exactly that country, as the country inputs read it, and full UNESCO names and aliases such as Viet Nam, Turkey, Swaziland, or Holland match too.`,
       100,
     ),
   }),
@@ -344,7 +345,8 @@ export const listReferenceTool = tool('unesco_list_reference', {
           const snapshots = await loadAll(topic);
           ctx.enrich({ sources: sourcesOf(snapshots) });
           const rows = countryRows(snapshots);
-          const code = filter && normalizeCountry(filter);
+          if (!filter) return { topic, countries: rows };
+          const code = normalizeCountry(filter);
           if (typeof code === 'string' && isAssignedAlpha2(code)) {
             const exact = rows.filter((r) => r.code === code);
             if (exact.length === 0) {
@@ -352,16 +354,23 @@ export const listReferenceTool = tool('unesco_list_reference', {
             }
             return { topic, countries: exact };
           }
-          return {
-            topic,
-            countries: keep(rows, (r) => [
-              r.code,
-              r.alpha3,
-              r.name,
-              r.unesco_name,
-              ...countryAliases(r.code),
-            ]),
-          };
+          /**
+           * A dataset can supply only the code. Also check full names without
+           * broadening prefix matches to every word in every variant.
+           */
+          const resolved = resolveCountryName(filter);
+          const countries = rows.filter(
+            (r) =>
+              (resolved !== undefined && r.code === resolved) ||
+              matchesAllWords(filter, [
+                r.code,
+                r.alpha3,
+                r.name,
+                r.unesco_name,
+                ...countryAliases(r.code),
+              ]),
+          );
+          return { topic, countries };
         }
         case 'regions': {
           const [heritageLoad, biosphereLoad] = await Promise.allSettled([
