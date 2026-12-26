@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.3.3](changelog/0.3.x/0.3.3.md) — 2026-12-26
+
+All four searches support whole-word queries and recognize exact English country names from UNESCO records on Bun and Node.
+
 ## [0.3.2](changelog/0.3.x/0.3.2.md) — 2026-12-03
 
 Intangible heritage search loads the UNESCO export again and can reproduce exact primary-concept facet counts.
